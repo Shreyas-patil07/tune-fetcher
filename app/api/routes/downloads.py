@@ -1,7 +1,6 @@
 import asyncio
 import hashlib
 import json
-import math
 import re
 import uuid
 from datetime import UTC, datetime
@@ -289,7 +288,7 @@ async def download_file(
         raise _error(410, "artifact_expired", "The temporary audio file has expired.") from exc
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=UTC)
-    remaining_seconds = math.ceil((expires_at - datetime.now(UTC)).total_seconds())
+    remaining_seconds = int((expires_at - datetime.now(UTC)).total_seconds())
     if remaining_seconds <= 0:
         raise _error(410, "artifact_expired", "The temporary audio file has expired.")
 

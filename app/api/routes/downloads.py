@@ -30,12 +30,6 @@ from app.services.music_resolver import (
     RecordingNotMatched,
     YouTubeMusicLinkUnavailable,
 )
-from app.services.ommr_client import (
-    OMMRError,
-    OMMRNotConfigured,
-    OMMRProtocolError,
-    OMMRUnavailable,
-)
 from app.services.search_service import SearchReferenceStore, SearchReferenceStoreError
 
 router = APIRouter(
@@ -114,7 +108,7 @@ async def create_download(
             404, "result_reference_expired", "The selected search result has expired. Search again."
         )
 
-    resolver = MusicResolver(request.app.state.ommr_client, settings.ommr_search_sources)
+    resolver = MusicResolver()
     try:
         recording = await resolver.resolve_candidate(
             candidate,
@@ -122,30 +116,23 @@ async def create_download(
         )
     except RecordingNotMatched as exc:
         raise _error(
-            409, "recording_not_matched", "OMMR could not match the selected recording."
+            409, "recording_not_matched", "The selected recording could not be matched."
         ) from exc
     except RecordingIdentityNeedsConfirmation as exc:
         raise _error(
             409,
             "recording_confirmation_required",
-            "OMMR returned a probable match. Confirm the match before downloading.",
+            "This result has only a probable match. Confirm it before downloading.",
         ) from exc
     except RecordingIdentityRejected as exc:
         raise _error(
-            422, "recording_identity_rejected", "OMMR did not accept this recording identity."
+            422, "recording_identity_rejected", "This recording identity was not accepted."
         ) from exc
     except YouTubeMusicLinkUnavailable as exc:
         raise _error(
-            422, "ytmusic_link_unavailable", "OMMR did not provide an accepted YouTube Music link."
+            422, "ytmusic_link_unavailable", "The selected result has no valid YouTube Music link."
         ) from exc
-    except OMMRNotConfigured as exc:
-        raise _error(
-            503, "ommr_not_configured", "The music metadata service is not configured."
-        ) from exc
-    except (OMMRUnavailable, OMMRProtocolError, OMMRError) as exc:
-        raise _error(
-            502, "ommr_unavailable", "Recording resolution is temporarily unavailable."
-        ) from exc
+
 
     now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     job_id = uuid.uuid4().hex

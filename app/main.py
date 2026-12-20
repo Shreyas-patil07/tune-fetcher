@@ -35,6 +35,14 @@ def create_app(
         created_client = False
         created_queue = False
 
+        if application.state.metadata_resolver is None:
+            application.state.metadata_resolver = MusicMetadataResolver(
+                sources=config.music_search_sources,
+                country=config.music_search_country,
+                timeout_seconds=config.music_search_timeout_seconds,
+            )
+            application.state.owns_metadata_resolver = True
+
         if redis_client is None and config.redis_url:
             redis_client = Redis.from_url(config.redis_url, decode_responses=True)
             application.state.redis = redis_client
@@ -73,15 +81,7 @@ def create_app(
     application.state.settings = config
     application.state.redis = redis_client
     application.state.download_queue = download_queue
-    application.state.metadata_resolver = (
-        metadata_resolver
-        if metadata_resolver is not None
-        else MusicMetadataResolver(
-        sources=config.music_search_sources,
-        country=config.music_search_country,
-            timeout_seconds=config.music_search_timeout_seconds,
-        )
-    )
+    application.state.metadata_resolver = metadata_resolver
     application.state.owns_metadata_resolver = metadata_resolver is None
     application.state.artifact_storage = artifact_storage or create_artifact_storage(config)
     application.state.owns_artifact_storage = artifact_storage is None

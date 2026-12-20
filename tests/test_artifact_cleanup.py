@@ -76,7 +76,7 @@ def test_cleanup_deletes_expired_and_orphaned_but_preserves_live_artifacts(tmp_p
     removed = cleanup_expired_artifacts(redis, storage, settings, now=now)
 
     assert removed == 2
-    assert not storage.local_path("artifacts/active.mp3").is_file() is False
+    assert storage.local_path("artifacts/active.mp3").is_file()
     assert not (storage.root / "artifacts" / "expired.mp3").exists()
     assert not (storage.root / "artifacts" / "orphan-old.mp3").exists()
     assert (storage.root / "artifacts" / "orphan-new.mp3").is_file()

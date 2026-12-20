@@ -2,10 +2,11 @@ import hashlib
 import json
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Path as APIPath, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import Path as APIPath
 from fastapi.responses import FileResponse
 
 from app.core.auth import require_service_token
@@ -145,7 +146,7 @@ async def create_download(
             502, "ommr_unavailable", "Recording resolution is temporarily unavailable."
         ) from exc
 
-    now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     job_id = uuid.uuid4().hex
     job = {
         "job_id": job_id,
@@ -198,7 +199,7 @@ async def create_download(
             job_id,
             {
                 "status": "failed",
-                "completed_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                "completed_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
                 "error": {
                     "code": "queue_full",
                     "message": "The download queue is full. Try again later.",
@@ -211,7 +212,7 @@ async def create_download(
             job_id,
             {
                 "status": "failed",
-                "completed_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                "completed_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
                 "error": {
                     "code": "queue_unavailable",
                     "message": "The download queue is temporarily unavailable.",
@@ -262,7 +263,7 @@ async def cancel_download(
             job_id,
             {
                 "status": "cancelled",
-                "completed_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                "completed_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             },
         )
         return _status_response(updated or job)
@@ -283,7 +284,7 @@ async def download_file(
         expires_at = datetime.fromisoformat(job["artifact"]["expires_at"].replace("Z", "+00:00"))
     except (KeyError, AttributeError, ValueError) as exc:
         raise _error(410, "artifact_expired", "The temporary audio file has expired.") from exc
-    if expires_at <= datetime.now(timezone.utc):
+    if expires_at <= datetime.now(UTC):
         raise _error(410, "artifact_expired", "The temporary audio file has expired.")
 
     storage_root = Path(request.app.state.settings.local_storage_path).resolve()

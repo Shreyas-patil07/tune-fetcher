@@ -149,4 +149,3 @@ def test_s3_storage_lists_objects_and_checks_bucket_readiness():
 
     assert storage.list_objects("artifacts/")[0].key == "artifacts/song.mp3"
     storage.check_ready()
-

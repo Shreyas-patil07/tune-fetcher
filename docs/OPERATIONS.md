@@ -1,6 +1,6 @@
 # Operations and Deployment
 
-**Status:** Frozen operational design; deployment is not yet configured.
+**Status:** Frozen operational design; local Docker Compose scaffold is present; remote deployment is not configured.
 
 ## 1. Deployment topology
 
@@ -27,9 +27,15 @@ Expected local topology:
 - local filesystem artifact storage;
 - mock OMMR HTTP server or fixture adapter.
 
-Local setup commands will be added when the scaffold is implemented. Do not document unverified commands as working instructions.
+The current scaffold supports this local workflow from the repository root:
 
-Docker Compose is the local orchestration tool. The initial developer workflow should be one command to start Redis and one command each for API and worker, or a Compose profile that runs all three.
+1. Copy `.env.example` to `.env`.
+2. Run `docker compose up --build`.
+3. Check `GET /healthz` and `GET /readyz` at `http://localhost:8000`.
+
+Compose starts Redis, the API and an idle RQ worker. The worker has no extraction job registered in Phase 1. For local Python development, run `uv lock`, `uv sync --frozen`, then `uv run uvicorn app.main:app --reload`. Run `uv run ruff format --check .`, `uv run ruff check .` and `uv run pytest` before pushing.
+
+The initial Docker image contains the Python API/worker foundation only. yt-dlp, Node.js, FFmpeg and FFprobe are added with the extraction milestone, not in this scaffold.
 
 ## 3. Environment configuration
 

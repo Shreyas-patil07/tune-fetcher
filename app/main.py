@@ -1,0 +1,61 @@
+import re
+import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from redis.asyncio import Redis
+
+from app import __version__
+from app.api.routes.health import router as health_router
+from app.core.config import Settings, get_settings
+from app.core.errors import register_exception_handlers
+
+REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,80}$")
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    config = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        redis_client = application.state.redis
+        created_client = False
+
+        if redis_client is None and config.redis_url:
+            redis_client = Redis.from_url(config.redis_url, decode_responses=True)
+            application.state.redis = redis_client
+            created_client = True
+
+        try:
+            yield
+        finally:
+            if created_client and redis_client is not None:
+                await redis_client.aclose()
+
+    application = FastAPI(
+        title="Tune Fetcher API",
+        description="Music discovery and authorized audio retrieval service.",
+        version=__version__,
+        lifespan=lifespan,
+    )
+    application.state.settings = config
+    application.state.redis = None
+
+    @application.middleware("http")
+    async def request_context(request: Request, call_next):
+        candidate = request.headers.get("x-request-id", "")
+        request_id = candidate if REQUEST_ID_PATTERN.fullmatch(candidate) else uuid.uuid4().hex
+        request.state.request_id = request_id
+
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request_id
+        return response
+
+    register_exception_handlers(application)
+    application.include_router(health_router)
+
+    return application
+
+
+app = create_app()

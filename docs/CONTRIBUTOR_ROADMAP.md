@@ -2,7 +2,7 @@
 
 **Project:** Tune Fetcher  
 **Audience:** Backend contributors, integration contributors and project coordinator  
-**Baseline:** Frozen v1 architecture; application code not yet implemented
+**Baseline:** Frozen v1 architecture; Phase 1 foundation scaffolded on `feat/phase-1-foundation`.
 
 This roadmap divides the implementation into workstreams with clear ownership, dependencies, interfaces and acceptance criteria. It is a working plan for parallel development, not permission to change the architecture independently.
 
@@ -24,17 +24,17 @@ If implementation conflicts with a frozen decision or API contract, stop and res
 
 ## 2. Current baseline — do not assume implementation exists
 
-At this documentation baseline:
-- repository contains README and docs only;
-- no FastAPI application is implemented;
-- no OMMR client is implemented;
-- no Redis queue or worker is implemented;
-- no yt-dlp/FFmpeg invocation is implemented;
-- no storage adapter or R2 bucket is configured;
-- no deployment is configured;
-- Sync In It has not yet been changed to poll Tune Fetcher jobs.
+At the Phase 1 foundation branch:
+- FastAPI application factory, environment settings and request-ID middleware are implemented.
+- Bearer-token authentication dependency and standardized HTTP/validation error handlers are implemented.
+- Liveness and Redis readiness routes are implemented.
+- An RQ worker entrypoint is implemented; no extraction jobs are registered yet.
+- Dockerfile, Compose services, .env.example, .python-version and GitHub Actions CI are present.
+- Health, authentication, settings and error-envelope tests are present.
+- OMMR search/resolution, yt-dlp/FFmpeg extraction, R2 storage and Sync In It integration are not implemented.
+- CI has not yet been verified in this development handoff.
 
-Check the current repository and CI before taking a task. Update this snapshot when code lands.
+Check the current branch and CI before taking a task. Update this snapshot when code lands.
 
 ## 3. Suggested workstream split
 

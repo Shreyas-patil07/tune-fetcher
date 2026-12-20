@@ -1,7 +1,7 @@
 # API Contract
 
 **API baseline:** v1  
-**Status:** Frozen contract design; no routes are implemented yet.
+**Status:** Frozen contract; `GET /api/search` implemented. Download routes remain planned.
 
 ## 1. Base conventions
 
@@ -28,6 +28,8 @@ The exact credential rotation procedure and production secret names are recorded
 ## 3. Search compatibility endpoint
 
 ### GET /api/search
+
+**Implementation status:** Implemented in Phase 2. The route is protected by the service bearer token.
 
 Purpose: return song candidates from OMMR in the structure expected by the existing Sync In It Lite result parser.
 
@@ -66,11 +68,30 @@ Normalize the OMMR result list into the current Sync In It-compatible shape:
 
 Fields that OMMR does not provide must be omitted or null according to the response schema; never fabricate artist, album, duration or artwork.
 
-The numeric id is a short-lived Tune Fetcher result reference chosen to remain compatible with the existing frontend's numeric ID handling. It is not a YouTube ID or a provider's native ID. Internally it maps to a stored candidate record in Redis. The reference must be unpredictable, scoped to the authenticated client where practical, and expire.
+The numeric id is a short-lived, cryptographically random Tune Fetcher result reference chosen to remain compatible with the existing frontend's numeric ID handling and JavaScript safe-integer range. It is not an OMMR canonical ID, YouTube ID or provider-native ID. Internally it maps to a normalized candidate record in Redis under a Tune Fetcher key and expires after SEARCH_RESULT_TTL_SECONDS (900 seconds by default).
 
 The current Sync In It result parser reads data.tracks.items and then sends the selected id to the room service. Keep that shape stable unless the Sync In It frontend is updated in the same coordinated change.
 
-## 4. Download job API
+Offset is page-aligned in v1: offset must be a multiple of limit. Tune Fetcher maps it to OMMR's page parameter. Non-aligned offsets return 400 invalid_offset. The normal Sync In It search path begins at offset=0.
+
+## 4. Recording resolution policy
+
+Phase 2 implements the OMMR resolution adapter as an application service used by the Phase 3 download-job workflow. It is not currently exposed as a separate public HTTP route.
+
+The service calls OMMR /v1/resolve with the selected candidate's artist and title, optional album, and the configured source list. It consumes track.identity_status and track.extensions.platform_links.platforms.
+
+| OMMR identity_status | Tune Fetcher v1 handling |
+|---|---|
+| verified | Accept |
+| strong | Accept |
+| probable | Require explicit confirmation before enqueueing a download |
+| weak or missing | Reject |
+
+A resolved candidate must also include platforms.ytmusic with a valid 11-character video ID and an HTTPS URL on music.youtube.com in the /watch?v=VIDEO_ID form. The returned link ID and URL video ID must match. Tune Fetcher does not infer a link from track.ids, title search, channel name or a generic YouTube URL. If OMMR provides a corresponding youtube URL with the same video ID, it is retained as optional metadata; extraction uses the accepted ytmusic URL.
+
+This policy uses OMMR's own identity classification; Tune Fetcher does not calculate a second match score or ranking.
+
+## 5. Download job API
 
 ### POST /v1/downloads
 
@@ -80,7 +101,8 @@ Request:
 
     {
       "result_id": 82736412,
-      "format": "mp3"
+      "format": "mp3",
+      "confirm_probable": false
     }
 
 Rules:
@@ -88,7 +110,8 @@ Rules:
 - format must be mp3 in v1.
 - the API retrieves the selected candidate context from Redis.
 - the API calls OMMR /v1/resolve using artist and title, with album context when available and sources=applemusic,ytmusic.
-- the API requires an accepted identity result and a usable accepted YouTube Music / YouTube platform link.
+- the API requires an accepted identity result and a usable accepted YouTube Music platform link.
+- `confirm_probable` defaults to false. OMMR `verified` and `strong` identities may proceed; `probable` identities require explicit `confirm_probable: true`; `weak` or missing identity status is rejected.
 - the API enqueues a job only after successful resolution.
 - the client cannot supply or override the source URL.
 - support an Idempotency-Key header for safe client retries.
@@ -101,7 +124,7 @@ Response: HTTP 202 Accepted
       "status_url": "/v1/downloads/01J...opaque"
     }
 
-No-match, unaccepted identity and missing YouTube-link results return a stable conflict/unprocessable response; they do not enqueue an extraction.
+No-match, unaccepted identity, unconfirmed probable identity and missing YouTube Music link results return a stable conflict/unprocessable response; they do not enqueue an extraction.
 
 ### GET /v1/downloads/{job_id}
 
@@ -142,7 +165,7 @@ This endpoint returns a conflict while the job is not completed and an expired/n
 
 Requests cancellation. Queued jobs should be revoked where possible. Running yt-dlp/FFmpeg processes must receive a controlled termination signal and have temporary files cleaned. Cancellation is best-effort once the external process has started.
 
-## 5. Health endpoints
+## 6. Health endpoints
 
 | Route | Purpose |
 |---|---|
@@ -151,7 +174,7 @@ Requests cancellation. Queued jobs should be revoked where possible. Running yt-
 
 Health responses must not expose environment values, secrets or internal network details.
 
-## 6. Job state machine
+## 7. Job state machine
 
     queued -> running -> completed
                      -> failed
@@ -160,7 +183,7 @@ Health responses must not expose environment values, secrets or internal network
 
 Terminal states are completed, failed and cancelled. A retry creates a new attempt or a new job according to idempotency policy; a completed job must not be silently reprocessed.
 
-## 7. Standard error envelope
+## 8. Standard error envelope
 
     {
       "error": {
@@ -172,7 +195,7 @@ Terminal states are completed, failed and cancelled. A retry creates a new attem
 
 Messages are safe for clients. Detailed provider and process diagnostics are logged server-side with secrets and URLs redacted.
 
-## 8. Error mapping
+## 9. Error mapping
 
 | HTTP | Error examples | Client behavior |
 |---|---|---|
@@ -190,7 +213,7 @@ Messages are safe for clients. Detailed provider and process diagnostics are log
 
 The exact status code for OMMR no-match versus identity rejection must be implemented consistently and tested before the first release. Do not treat a valid no-match as an internal server error.
 
-## 9. Compatibility and migration
+## 10. Compatibility and migration
 
 - /api/search is retained to reduce frontend changes.
 - The current Sync In It room service also expects a synchronous /api/track?id=... URL contract. Tune Fetcher v1 intentionally uses asynchronous download jobs instead of pretending extraction is an immediate provider lookup.

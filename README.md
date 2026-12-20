@@ -4,7 +4,7 @@ A standalone, API-first music discovery and authorized audio retrieval service f
 
 **Product tagline:** Search. Match. Extract.  
 **Architecture baseline:** Frozen v1  
-**Implementation status:** Phase 1 foundation scaffolded on `feat/phase-1-foundation`; CI verification pending.
+**Implementation status:** Phase 1 foundation and Phase 2 OMMR search/resolution modules implemented on `feat/phase-1-foundation`; CI verification pending.
 
 ## Product direction
 
@@ -29,17 +29,18 @@ Tune Fetcher verifies **song identity**, not uploader authenticity. It does not 
 
 ## Current implementation
 
-The Phase 1 branch currently contains:
-- FastAPI application factory and application settings.
-- Server-to-server bearer-token dependency.
-- Standardized HTTP and validation error envelope.
-- Request ID middleware.
+The Phase 2 branch currently contains:
+- FastAPI application factory, validated settings and request ID middleware.
+- Server-to-server bearer-token authentication and standardized errors.
 - Liveness and Redis readiness endpoints.
-- RQ worker bootstrap.
-- Dockerfile, Docker Compose and GitHub Actions CI workflow.
-- Unit tests for health, authentication, configuration and error responses.
+- OMMR HTTP client for /v1/search and /v1/resolve.
+- Protected GET /api/search with Sync In It-compatible response mapping.
+- Random numeric search-result references stored in Redis with TTL.
+- Recording resolution service with OMMR identity-state handling and strict accepted YouTube Music URL validation.
+- RQ worker bootstrap, Docker/Compose and GitHub Actions CI.
+- Tests for health, authentication, settings, errors, OMMR HTTP contracts, search mapping and resolution/link validation.
 
-The OMMR adapter, search routes, download job implementation, yt-dlp/FFmpeg execution and artifact storage are not implemented yet. The worker currently starts and waits on the audio queue; it does not process extraction jobs yet.
+The asynchronous download jobs, yt-dlp/FFmpeg execution, artifact storage and Sync In It room-service changes are not implemented yet. The worker currently starts and waits on the audio queue.
 
 ## Local development
 

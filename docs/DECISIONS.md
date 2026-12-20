@@ -94,3 +94,13 @@ This file is the authoritative record of frozen technical decisions for Tune Fet
 **Reasoning:** The current OMMR repository README states that it has no root code licence; its former MIT badge did not establish a licence grant.
 
 **Consequences:** Develop using mock OMMR responses and a documented adapter contract while access and reuse rights are resolved. A live OMMR instance must be lawfully available before end-to-end production verification.
+
+
+## ADR-012 — Use OMMR identity states without a second ranking engine
+
+**Status:** Frozen  
+**Decision:** Tune Fetcher consumes OMMR's `identity_status`; it does not calculate another score. `verified` and `strong` matches may proceed. `probable` requires explicit user/service confirmation before job enqueue. `weak` or missing identity status is rejected.
+
+**Reasoning:** OMMR is the authoritative cross-provider recording identity engine. A small confirmation gate for its probable state is not a separate matching/ranking system.
+
+**Consequences:** The Phase 3 download API must expose an explicit probable-match confirmation field. The worker must receive only the accepted OMMR `ytmusic` platform link, never an arbitrary URL or inferred link.

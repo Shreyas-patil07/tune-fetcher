@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import AnyHttpUrl, PositiveInt, SecretStr, model_validator
+from pydantic import AnyHttpUrl, PositiveInt, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -22,6 +22,7 @@ class Settings(BaseSettings):
 
     ommr_base_url: AnyHttpUrl | None = None
     ommr_timeout_seconds: PositiveInt = 12
+    ommr_search_sources: str = "applemusic,ytmusic"
 
     search_result_ttl_seconds: PositiveInt = 900
     job_metadata_ttl_seconds: PositiveInt = 7200
@@ -29,6 +30,16 @@ class Settings(BaseSettings):
 
     storage_backend: Literal["local", "s3"] = "local"
     local_storage_path: str = "./var/artifacts"
+
+    @field_validator("ommr_search_sources")
+    @classmethod
+    def validate_ommr_sources(cls, value: str) -> str:
+        sources = [source.strip() for source in value.split(",") if source.strip()]
+        if not sources or len(set(sources)) != len(sources):
+            raise ValueError("OMMR_SEARCH_SOURCES must be a unique comma-separated source list.")
+        if not set(sources).issubset({"applemusic", "ytmusic"}):
+            raise ValueError("Phase 2 supports only applemusic and ytmusic search sources.")
+        return ",".join(sources)
 
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":

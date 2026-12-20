@@ -47,6 +47,8 @@ Mock adapter development may proceed before DEP-01 is complete.
 
 **Goal:** make title search and identity resolution work.
 
+**Current progress:** OMMR HTTP client, configured source selection, protected /api/search, Sync In It-compatible result mapping, random Redis-backed result references, OMMR resolve service, identity-status policy and strict YouTube Music link validation have been implemented on `feat/phase-1-foundation`. Contract and unit tests have been added. CI verification is pending.
+
 | ID | Work package | Deliverable | Acceptance criteria |
 |---|---|---|---|
 | OMMR-01 | OMMR HTTP client | timeout-aware HTTPX adapter | Does not leak raw provider errors |
@@ -56,7 +58,7 @@ Mock adapter development may proceed before DEP-01 is complete.
 | OMMR-05 | YouTube link gate | accepted platform-link extraction | No extraction job without an accepted link |
 | OMMR-06 | Contract suite | OMMR fixtures | No-match, partial provider, malformed and link-missing cases pass |
 
-**Exit:** title search, result selection and identity resolution work against mock OMMR and an authorized staging instance when available.
+**Exit:** title search, result selection and identity resolution work against mock OMMR and an authorized staging instance when available. Mock-contract coverage is implemented; live OMMR verification remains blocked by the external access/licensing prerequisite in DISC-001 and DISC-002.
 
 ## Phase 3 — Queue and worker extraction pipeline
 

@@ -22,7 +22,10 @@ def validate_ytmusic_source(video_id: str, url: str) -> str:
     if (
         not isinstance(video_id, str)
         or len(video_id) != 11
-        or any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for char in video_id)
+        or any(
+            char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+            for char in video_id
+        )
         or not isinstance(url, str)
     ):
         raise MediaExtractionError("The accepted source reference is invalid.")
@@ -161,7 +164,9 @@ def inspect_mp3(path: Path, *, max_duration_seconds: int, max_output_bytes: int)
         or duration <= 0
         or duration > max_duration_seconds
     ):
-        raise MediaExtractionError("The converted file is not a valid MP3 within configured limits.")
+        raise MediaExtractionError(
+            "The converted file is not a valid MP3 within configured limits."
+        )
 
     return int(round(duration)), size_bytes
 

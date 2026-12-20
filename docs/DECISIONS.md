@@ -1,0 +1,96 @@
+# Architecture Decision Register
+
+This file is the authoritative record of frozen technical decisions for Tune Fetcher v1. Each decision may be changed only by recording a superseding ADR and updating the affected documents and tests.
+
+## ADR-001 — Independent API service
+
+**Status:** Frozen  
+**Decision:** Tune Fetcher is deployed independently and consumed through HTTP by Sync In It.
+
+**Reasoning:** Audio extraction has different runtime, CPU, memory and failure characteristics from room signaling. An API boundary permits reuse by browser, Android and iOS clients through Sync In It without coupling the extractor to the room process.
+
+**Consequences:** No Tune Fetcher code is embedded in Sync In It. The room service owns room import after it retrieves the completed artifact.
+
+## ADR-002 — Python 3.12 and FastAPI
+
+**Status:** Frozen  
+**Decision:** Python 3.12, FastAPI, Pydantic v2, HTTPX and uv are the API/application stack.
+
+**Reasoning:** Python has a direct yt-dlp integration ecosystem; FastAPI provides typed HTTP contracts and asynchronous orchestration.
+
+**Consequences:** API handlers must not run long media extraction inline. Dependencies are pinned in uv.lock.
+
+## ADR-003 — OMMR is the only music identity engine
+
+**Status:** Frozen  
+**Decision:** OMMR handles candidate search and cross-provider recording identity. Tune Fetcher only adapts its outputs.
+
+**Explicit exclusions:** Google Search, official-channel verification, audio fingerprinting and a separate ranking/matching engine are not part of v1.
+
+**Consequences:** No accepted OMMR match or no accepted YouTube Music / YouTube link means no extraction job. Never invent or substitute a link.
+
+## ADR-004 — yt-dlp and FFmpeg for extraction and conversion
+
+**Status:** Frozen  
+**Decision:** yt-dlp handles media extraction; FFmpeg and FFprobe handle conversion and output validation. Node.js LTS is included as the selected JavaScript runtime for yt-dlp support.
+
+**Consequences:** Versions must be pinned and updated deliberately. The worker runs as a constrained subprocess/container. This decision does not authorize extraction of content the user has no right to download.
+
+## ADR-005 — RQ and Redis for asynchronous jobs
+
+**Status:** Frozen  
+**Decision:** RQ is the background job system and Redis is its queue backend.
+
+**Reasoning:** It meets the v1 need for queued extraction without adding another broker.
+
+**Consequences:** API and worker run as separate processes. Redis stores short-lived search references and job state. Job lifecycle and idempotency must be explicit.
+
+## ADR-006 — No SQL database in v1
+
+**Status:** Frozen  
+**Decision:** Do not introduce PostgreSQL or SQLite for v1.
+
+**Reasoning:** Tune Fetcher has no persistent account, billing or music-library domain. Redis and temporary object storage cover the current lifecycle.
+
+**Consequences:** Search references and job state expire. A future requirement for durable history must trigger a separate data-store ADR.
+
+## ADR-007 — Temporary object storage
+
+**Status:** Frozen  
+**Decision:** Use a local filesystem adapter in development and private S3-compatible object storage in production, with Cloudflare R2 as the target.
+
+**Consequences:** Generate short-lived signed file URLs or serve through an authenticated endpoint. Artifact expiry and cleanup are mandatory. No public bucket or permanent library.
+
+## ADR-008 — Sync In It owns rooms and playback
+
+**Status:** Frozen  
+**Decision:** Sync In It owns room membership, host authorization, shared queue, room media storage and synchronized playback.
+
+**Consequences:** Tune Fetcher returns a processed temporary artifact only. It must not implement room state, WebSocket room protocol, readiness gates or playback scheduling.
+
+## ADR-009 — Asynchronous download API, not a blocking provider call
+
+**Status:** Frozen  
+**Decision:** The primary download contract is POST /v1/downloads followed by status polling and file retrieval.
+
+**Reasoning:** Extraction can be slow and should not hold API request workers. The current Sync In It /api/track provider contract expects an immediate URL and is not sufficient for an asynchronous worker.
+
+**Consequences:** Sync In It's server-side /music/add handler must orchestrate job creation, bounded polling and file import. Its browser-facing request can remain stable. Do not simply configure PROVIDER_URL and assume the old /api/track path works.
+
+## ADR-010 — Authorized content only
+
+**Status:** Frozen  
+**Decision:** The service processes only audio the requesting user owns or is authorized to download.
+
+**Explicit exclusions:** DRM removal, access-control circumvention, private-content extraction and arbitrary URL downloading are prohibited.
+
+**Consequences:** A public URL or OMMR match is not proof of download permission. Production operation requires an approved content-use policy.
+
+## ADR-011 — OMMR source licensing is an external gate
+
+**Status:** Frozen  
+**Decision:** Treat OMMR as an external HTTP service. Do not copy, vendor, fork or redistribute its source code until a code licence or explicit permission is established.
+
+**Reasoning:** The current OMMR repository README states that it has no root code licence; its former MIT badge did not establish a licence grant.
+
+**Consequences:** Develop using mock OMMR responses and a documented adapter contract while access and reuse rights are resolved. A live OMMR instance must be lawfully available before end-to-end production verification.

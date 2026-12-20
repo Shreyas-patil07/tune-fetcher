@@ -31,7 +31,7 @@ The exact credential rotation procedure and production secret names are recorded
 
 **Implementation status:** Implemented in Phase 2. The route is protected by the service bearer token.
 
-Purpose: return song candidates from OMMR in the structure expected by the existing Sync In It Lite result parser.
+Purpose: return YouTube Music song candidates in the structure expected by the existing Sync In It Lite result parser, with optional Apple catalogue corroboration.
 
 Query parameters:
 
@@ -41,11 +41,12 @@ Query parameters:
 | offset | No | Non-negative candidate offset |
 | limit | No | Bounded result count; server default and maximum apply |
 
-Upstream OMMR request:
+Built-in provider requests:
 
-    GET {OMMR_BASE_URL}/v1/search?q=...&sources=applemusic,ytmusic&page=...&limit=...
+    YTMusic.search(query, filter="songs", limit=...)
+    GET https://itunes.apple.com/search?term=...&entity=song&country=IN&limit=50
 
-Normalize the OMMR result list into the current Sync In It-compatible shape:
+Tune Fetcher returns YouTube Music song candidates. Apple catalogue results are compared against YouTube Music title, artist and duration; a corroborating Apple record adds its provider ID to the candidate. Normalize the local result into the current Sync In It-compatible shape:
 
     {
       "data": {
@@ -66,30 +67,27 @@ Normalize the OMMR result list into the current Sync In It-compatible shape:
       }
     }
 
-Fields that OMMR does not provide must be omitted or null according to the response schema; never fabricate artist, album, duration or artwork.
+Fields that a provider does not supply must be omitted or null according to the response schema; never fabricate artist, album, duration or artwork.
 
-The numeric id is a short-lived, cryptographically random Tune Fetcher result reference chosen to remain compatible with the existing frontend's numeric ID handling and JavaScript safe-integer range. It is not an OMMR canonical ID, YouTube ID or provider-native ID. Internally it maps to a normalized candidate record in Redis under a Tune Fetcher key and expires after SEARCH_RESULT_TTL_SECONDS (900 seconds by default).
+The numeric id is a short-lived, cryptographically random Tune Fetcher result reference chosen to remain compatible with the existing frontend's numeric ID handling and JavaScript safe-integer range. It is not a provider-native ID or YouTube ID. Internally it maps to a normalized candidate record in Redis under a Tune Fetcher key and expires after SEARCH_RESULT_TTL_SECONDS (900 seconds by default).
 
 The current Sync In It result parser reads data.tracks.items and then sends the selected id to the room service. Keep that shape stable unless the Sync In It frontend is updated in the same coordinated change.
 
-Offset is page-aligned in v1: offset must be a multiple of limit. Tune Fetcher maps it to OMMR's page parameter. Non-aligned offsets return 400 invalid_offset. The normal Sync In It search path begins at offset=0.
+Offset is page-aligned in v1: offset must be a multiple of limit. Tune Fetcher requests a bounded YouTube Music candidate list (maximum 50 results) and slices the requested page. Non-aligned offsets return 400 invalid_offset. The normal Sync In It search path begins at offset=0.
 
 ## 4. Recording resolution policy
 
-Phase 2 implements the OMMR resolution adapter as an application service used by the Phase 3 download-job workflow. It is not currently exposed as a separate public HTTP route.
+Tune Fetcher resolves the selected candidate from the metadata stored in Redis; it does not need a second upstream resolution call.
 
-The service calls OMMR /v1/resolve with the selected candidate's artist and title, optional album, and the configured source list. It consumes track.identity_status and track.extensions.platform_links.platforms.
+| Local identity status | Matching evidence | Handling |
+|---|---|---|
+| strong | Close title and artist agreement with an Apple catalogue record, plus duration difference of at most five seconds | Accept |
+| probable | Partial provider agreement, missing Apple corroboration or missing duration evidence | Require explicit confirmation before enqueueing a download |
+| weak or missing | Invalid or incomplete candidate metadata | Reject |
 
-| OMMR identity_status | Tune Fetcher v1 handling |
-|---|---|
-| verified | Accept |
-| strong | Accept |
-| probable | Require explicit confirmation before enqueueing a download |
-| weak or missing | Reject |
+A candidate must contain a valid 11-character YouTube Music video ID and an HTTPS URL on `music.youtube.com` in the `/watch?v=VIDEO_ID` form. The URL is constructed from the provider video ID and checked again before enqueueing. Tune Fetcher does not infer a link from arbitrary user input or a generic YouTube URL.
 
-A resolved candidate must also include platforms.ytmusic with a valid 11-character video ID and an HTTPS URL on music.youtube.com in the /watch?v=VIDEO_ID form. The returned link ID and URL video ID must match. Tune Fetcher does not infer a link from track.ids, title search, channel name or a generic YouTube URL. If OMMR provides a corresponding youtube URL with the same video ID, it is retained as optional metadata; extraction uses the accepted ytmusic URL.
-
-This policy uses OMMR's own identity classification; Tune Fetcher does not calculate a second match score or ranking.
+The resolver does not use Google Search, perform official-uploader verification, or run audio fingerprinting. A `strong` status means the available catalog metadata agrees under the local matching thresholds; it is not proof of rights or official-channel authenticity.
 
 ## 5. Download job API
 
@@ -110,9 +108,9 @@ Rules:
 - result_id must refer to an unexpired search result.
 - format must be mp3 in v1.
 - the API retrieves the selected candidate context from Redis.
-- the API calls OMMR /v1/resolve using artist and title, with album context when available and sources=applemusic,ytmusic.
+- the API validates the selected candidate from its server-side Redis reference; no external identity-resolution request is made.
 - the API requires an accepted identity result and a usable accepted YouTube Music platform link.
-- `confirm_probable` defaults to false. OMMR `verified` and `strong` identities may proceed; `probable` identities require explicit `confirm_probable: true`; `weak` or missing identity status is rejected.
+- `confirm_probable` defaults to false. `strong` candidates may proceed; `probable` candidates require explicit `confirm_probable: true`; `weak` or missing identity status is rejected.
 - the API enqueues a job only after successful resolution.
 - the client cannot supply or override the source URL.
 - `authorized_use` is required and must be `true`; it is an explicit client attestation that the requesting user owns or is authorized to download the content. It is not an independent rights verification.
@@ -172,7 +170,7 @@ Requests cancellation. Queued jobs are marked cancelled and revoked from RQ wher
 | Route | Purpose |
 |---|---|
 | GET /healthz | Process liveness; no external dependency guarantee |
-| GET /readyz | API can reach Redis and the configured local/R2 artifact storage; OMMR readiness is reported separately or with a bounded probe |
+| GET /readyz | API can reach Redis and the configured local/R2 artifact storage; provider availability is reported separately or with a bounded probe |
 
 Health responses must not expose environment values, secrets or internal network details.
 
@@ -209,11 +207,11 @@ Messages are safe for clients. Detailed provider and process diagnostics are log
 | 413 | configured output/request limit exceeded | Reject or choose supported input |
 | 422 | missing accepted YouTube link or unsupported resolution outcome | Ask user to choose another candidate |
 | 429 | service or client rate limit | Bounded retry with backoff |
-| 502 | OMMR/provider or storage upstream failure | Retry only when transient |
+| 502 | Metadata provider or storage upstream failure | Retry only when transient |
 | 503 | required dependency unavailable, queue full or idempotency reservation pending | Retry later with the same idempotency key where applicable |
-| 504 | OMMR resolution or bounded operation timeout | Retry with a new request only where safe |
+| 504 | Metadata provider or bounded operation timeout | Retry with a new request only where safe |
 
-The exact status code for OMMR no-match versus identity rejection must be implemented consistently and tested before the first release. Do not treat a valid no-match as an internal server error.
+A valid no-match must be represented as an empty candidate list, not an internal server error. Provider failures must be separated from a valid no-match.
 
 ## 10. Compatibility and migration
 

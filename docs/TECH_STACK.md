@@ -37,7 +37,7 @@ One codebase produces two runtime commands:
 
 The API and worker are separate containers in production. They share configuration and application modules but not process memory. They communicate through Redis and object storage.
 
-The resolver runs in the Tune Fetcher Python process. It calls the public YouTube Music web interface through `ytmusicapi` and Apple's iTunes Search endpoint through HTTPX. No separate metadata server is required.
+The resolver runs in the Tune Fetcher Python process. It calls the public YouTube Music web interface through the unofficial `ytmusicapi` client and Apple's iTunes Search endpoint through HTTPX. No separate metadata server is required. Google does not support or endorse `ytmusicapi`; changes to YouTube Music can break the adapter, so provider outages must fail explicitly rather than fabricate results.
 
 ## 3. Python application standards
 

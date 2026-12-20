@@ -41,6 +41,7 @@ def cleanup_expired_artifacts(
     """Delete expired objects and old unreferenced objects; return the delete count."""
     current = (now or datetime.now(UTC)).astimezone(UTC)
     prefix = settings.r2_artifact_prefix.rstrip("/") + "/"
+    known_keys: set[str] = set()
     removed = 0
 
     for raw_key in redis.scan_iter(match=f"{DownloadJobStore.JOB_KEY_PREFIX}*"):
@@ -60,6 +61,7 @@ def cleanup_expired_artifacts(
         artifact_key = job.get("artifact_key")
         if not isinstance(artifact_key, str) or not artifact_key.startswith(prefix):
             continue
+        known_keys.add(artifact_key)
 
         artifact = job.get("artifact")
         expires_at = _utc(artifact.get("expires_at")) if isinstance(artifact, dict) else None
@@ -75,13 +77,18 @@ def cleanup_expired_artifacts(
             json.dumps(job, separators=(",", ":")),
             ex=settings.job_metadata_ttl_seconds,
         )
+        known_keys.discard(artifact_key)
         removed += 1
 
     orphan_cutoff = current - timedelta(
         seconds=settings.artifact_ttl_seconds + settings.artifact_cleanup_orphan_grace_seconds
     )
     for item in storage.list_objects(prefix):
-        if item.key.startswith(prefix) and item.last_modified <= orphan_cutoff:
+        if (
+            item.key.startswith(prefix)
+            and item.key not in known_keys
+            and item.last_modified <= orphan_cutoff
+        ):
             storage.delete(item.key)
             removed += 1
 
@@ -95,7 +102,10 @@ def main() -> None:
 
     redis = Redis.from_url(settings.redis_url, decode_responses=True)
     storage = create_artifact_storage(settings)
-    logger.info("Starting artifact cleanup", extra={"interval_seconds": settings.artifact_cleanup_interval_seconds})
+    logger.info(
+        "Starting artifact cleanup",
+        extra={"interval_seconds": settings.artifact_cleanup_interval_seconds},
+    )
     try:
         while True:
             try:

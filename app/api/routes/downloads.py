@@ -205,9 +205,7 @@ async def create_download(
                 },
             },
         )
-        raise _error(
-            503, "queue_full", "The download queue is full. Try again later."
-        ) from exc
+        raise _error(503, "queue_full", "The download queue is full. Try again later.") from exc
     except DownloadQueueError as exc:
         await store.update(
             job_id,

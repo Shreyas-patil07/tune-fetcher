@@ -101,7 +101,8 @@ Request:
 
     {
       "result_id": 82736412,
-      "format": "mp3"
+      "format": "mp3",
+      "confirm_probable": false
     }
 
 Rules:
@@ -109,7 +110,8 @@ Rules:
 - format must be mp3 in v1.
 - the API retrieves the selected candidate context from Redis.
 - the API calls OMMR /v1/resolve using artist and title, with album context when available and sources=applemusic,ytmusic.
-- the API requires an accepted identity result and a usable accepted YouTube Music / YouTube platform link.
+- the API requires an accepted identity result and a usable accepted YouTube Music platform link.
+- `confirm_probable` defaults to false. OMMR `verified` and `strong` identities may proceed; `probable` identities require explicit `confirm_probable: true`; `weak` or missing identity status is rejected.
 - the API enqueues a job only after successful resolution.
 - the client cannot supply or override the source URL.
 - support an Idempotency-Key header for safe client retries.
@@ -122,7 +124,7 @@ Response: HTTP 202 Accepted
       "status_url": "/v1/downloads/01J...opaque"
     }
 
-No-match, unaccepted identity and missing YouTube-link results return a stable conflict/unprocessable response; they do not enqueue an extraction.
+No-match, unaccepted identity, unconfirmed probable identity and missing YouTube Music link results return a stable conflict/unprocessable response; they do not enqueue an extraction.
 
 ### GET /v1/downloads/{job_id}
 

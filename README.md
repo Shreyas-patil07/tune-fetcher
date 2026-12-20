@@ -1,10 +1,10 @@
 # Tune Fetcher
 
-A standalone, API-first music discovery and audio retrieval service for Sync In It.
+A standalone, API-first music discovery and authorized audio retrieval service for Sync In It.
 
 **Product tagline:** Search. Match. Extract.  
 **Architecture baseline:** Frozen v1  
-**Implementation status:** Documentation and architecture baseline only; application code is not yet implemented.
+**Implementation status:** Phase 1 foundation scaffolded on `feat/phase-1-foundation`; CI verification pending.
 
 ## Product direction
 
@@ -24,8 +24,58 @@ Tune Fetcher verifies **song identity**, not uploader authenticity. It does not 
 - **Background processing:** RQ workers backed by Redis.
 - **Temporary artifacts:** Local filesystem in development; S3-compatible object storage (Cloudflare R2 target) in production.
 - **Packaging:** Docker and Docker Compose.
-- **Quality:** Pytest and GitHub Actions.
+- **Quality:** Pytest, Ruff and GitHub Actions.
 - **Database:** No SQL database in v1. Redis holds short-lived search references and job state; object storage holds expiring audio artifacts.
+
+## Current implementation
+
+The Phase 1 branch currently contains:
+- FastAPI application factory and application settings.
+- Server-to-server bearer-token dependency.
+- Standardized HTTP and validation error envelope.
+- Request ID middleware.
+- Liveness and Redis readiness endpoints.
+- RQ worker bootstrap.
+- Dockerfile, Docker Compose and GitHub Actions CI workflow.
+- Unit tests for health, authentication, configuration and error responses.
+
+The OMMR adapter, search routes, download job implementation, yt-dlp/FFmpeg execution and artifact storage are not implemented yet. The worker currently starts and waits on the audio queue; it does not process extraction jobs yet.
+
+## Local development
+
+Requirements: Python 3.12, uv and Docker Compose.
+
+1. Create the local environment file:
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+2. Start API, worker and Redis:
+
+   ```bash
+   docker compose up --build
+   ```
+
+3. Verify the API:
+
+   ```bash
+   curl http://localhost:8000/healthz
+   curl http://localhost:8000/readyz
+   ```
+
+For local Python development:
+
+```bash
+uv lock
+uv sync --frozen
+uv run uvicorn app.main:app --reload
+uv run ruff format --check .
+uv run ruff check .
+uv run pytest
+```
+
+The first `uv lock` generates the dependency lockfile. Commit `uv.lock` after dependency resolution; do not silently update it during unrelated work.
 
 ## System boundary
 
@@ -62,14 +112,6 @@ Sync In It owns its user interface, room membership, host permissions, shared qu
 8. Only process content the requesting user owns or is authorized to download. Do not bypass DRM, access controls or platform restrictions.
 9. Never store provider credentials, API keys, private cookies, signed URLs or personal data in Git.
 10. Update API docs, tests, roadmap and decision records when a public contract changes.
-
-## Current implementation snapshot
-
-- Repository: `Shreyas-patil07/tune-fetcher`
-- Default branch: `main`
-- Repository was empty at the documentation-baseline creation.
-- No API, worker, Docker image, deployment or Sync In It integration is implemented yet.
-- The architecture is frozen as a v1 engineering baseline; open prerequisites are tracked in [Discovery](docs/DISCOVERY.md).
 
 ## External project references
 

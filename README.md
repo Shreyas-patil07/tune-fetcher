@@ -11,7 +11,7 @@ Tune Fetcher accepts a song title, searches YouTube Music, cross-checks candidat
 
 The user should only need to enter a song name. They should not have to find or paste a YouTube URL.
 
-Tune Fetcher verifies **song identity**, not uploader authenticity. It does not attempt to establish whether a YouTube uploader is an official artist or label account.
+Tune Fetcher compares catalogue metadata; it does not perform audio fingerprinting. A `strong` match means title, artist and duration agree closely across providers, not acoustic proof that the exact same recording or edition was found. Live, remix and remaster versions can still be ambiguous. Uploader authenticity is not checked.
 
 ## Frozen v1 architecture
 

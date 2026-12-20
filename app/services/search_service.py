@@ -131,8 +131,7 @@ def normalize_search_result(value: Any) -> dict[str, Any] | None:
         "album": album,
         "duration_ms": duration,
         "image": _artwork_url(value.get("images")),
-        "available_on": [
-            source for source in available_on
-            if isinstance(source, str)
-        ] if isinstance(available_on, list) else [],
+        "available_on": [source for source in available_on if isinstance(source, str)]
+        if isinstance(available_on, list)
+        else [],
     }

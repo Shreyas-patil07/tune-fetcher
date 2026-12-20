@@ -3,7 +3,6 @@ import json
 from app.services.ommr_client import OMMRUnavailable
 from app.services.search_service import SearchReferenceStore
 
-
 AUTH = {"Authorization": "Bearer test-service-token-for-local-tests"}
 
 

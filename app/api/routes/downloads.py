@@ -21,7 +21,6 @@ from app.services.download_jobs import (
     IdempotencyPending,
 )
 from app.services.download_queue import DownloadQueueError, DownloadQueueFull
-from app.services.media_extractor import MediaExtractionError
 from app.services.music_resolver import (
     MusicResolver,
     RecordingIdentityNeedsConfirmation,

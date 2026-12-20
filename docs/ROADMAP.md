@@ -1,7 +1,7 @@
 # Delivery Roadmap
 
 **Baseline:** Tune Fetcher v1  
-**Status:** Planned; implementation has not started.
+**Status:** Phase 1 foundation scaffolded on `feat/phase-1-foundation`; CI verification pending.
 
 ## Delivery principles
 

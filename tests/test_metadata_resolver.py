@@ -1,3 +1,5 @@
+import asyncio
+
 import httpx
 import pytest
 
@@ -223,8 +225,6 @@ def test_default_youtube_music_session_has_timeout_and_closes(monkeypatch):
 
     assert captured["timeout"] == (5, 9)
     assert captured["closed"] is False
-
-    import asyncio
 
     asyncio.run(resolver.aclose())
 

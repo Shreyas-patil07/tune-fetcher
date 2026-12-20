@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import AnyHttpUrl, PositiveInt, SecretStr, field_validator, model_validator
+from pydantic import AnyHttpUrl, Field, PositiveInt, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,9 +27,18 @@ class Settings(BaseSettings):
     search_result_ttl_seconds: PositiveInt = 900
     job_metadata_ttl_seconds: PositiveInt = 7200
     artifact_ttl_seconds: PositiveInt = 3600
+    artifact_download_url_ttl_seconds: PositiveInt = Field(default=60, le=900)
+    artifact_cleanup_interval_seconds: PositiveInt = 300
+    artifact_cleanup_orphan_grace_seconds: PositiveInt = 300
 
     storage_backend: Literal["local", "s3"] = "local"
     local_storage_path: str = "./var/artifacts"
+    r2_endpoint_url: AnyHttpUrl | None = None
+    r2_bucket: str | None = None
+    r2_access_key_id: SecretStr | None = None
+    r2_secret_access_key: SecretStr | None = None
+    r2_region: str = "auto"
+    r2_artifact_prefix: str = "artifacts/"
 
     max_queue_size: PositiveInt = 100
     max_audio_download_bytes: PositiveInt = 100_000_000
@@ -49,6 +58,18 @@ class Settings(BaseSettings):
             raise ValueError("Phase 2 supports only applemusic and ytmusic search sources.")
         return ",".join(sources)
 
+    @field_validator("r2_artifact_prefix")
+    @classmethod
+    def validate_artifact_prefix(cls, value: str) -> str:
+        prefix = value.strip("/")
+        if (
+            not prefix
+            or "\\\\" in prefix
+            or any(part in {"", ".", ".."} for part in prefix.split("/"))
+        ):
+            raise ValueError("R2_ARTIFACT_PREFIX must be a safe, non-empty object-key prefix.")
+        return f"{prefix}/"
+
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":
         token = self.syncinit_service_token
@@ -60,7 +81,22 @@ class Settings(BaseSettings):
             )
 
         if self.storage_backend == "s3":
-            raise ValueError("S3 storage is not configured until Phase 4.")
+            if not all(
+                (
+                    self.r2_endpoint_url,
+                    self.r2_bucket,
+                    self.r2_access_key_id,
+                    self.r2_secret_access_key,
+                )
+            ):
+                raise ValueError(
+                    "R2_ENDPOINT_URL, R2_BUCKET, R2_ACCESS_KEY_ID and "
+                    "R2_SECRET_ACCESS_KEY are required when STORAGE_BACKEND=s3."
+                )
+            if self.r2_endpoint_url.scheme != "https":
+                raise ValueError("R2_ENDPOINT_URL must use HTTPS.")
+            if not self.r2_bucket or not self.r2_bucket.strip():
+                raise ValueError("R2_BUCKET must not be empty.")
 
         if self.max_audio_download_bytes < self.max_audio_output_bytes:
             raise ValueError("MAX_AUDIO_DOWNLOAD_BYTES must be at least MAX_AUDIO_OUTPUT_BYTES.")

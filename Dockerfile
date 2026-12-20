@@ -11,7 +11,7 @@ WORKDIR /app
 COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates ffmpeg \
+    && apt-get install -y --no-install-recommends ca-certificates ffmpeg libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml README.md ./

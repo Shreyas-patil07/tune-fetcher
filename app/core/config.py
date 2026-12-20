@@ -55,7 +55,9 @@ class Settings(BaseSettings):
         if not sources or len(set(sources)) != len(sources):
             raise ValueError("MUSIC_SEARCH_SOURCES must be a unique comma-separated source list.")
         if not set(sources).issubset({"applemusic", "ytmusic"}) or "ytmusic" not in sources:
-            raise ValueError("MUSIC_SEARCH_SOURCES must include ytmusic and may include applemusic.")
+            raise ValueError(
+                "MUSIC_SEARCH_SOURCES must include ytmusic and may include applemusic."
+            )
         return ",".join(sources)
 
     @field_validator("music_search_country")

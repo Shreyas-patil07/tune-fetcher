@@ -11,6 +11,7 @@
 | API framework | FastAPI | Async HTTP API and OpenAPI generation |
 | Request/response models | Pydantic v2 | Validation and serialization |
 | HTTP client | HTTPX | Apple catalogue and internal service calls |
+| HTTP session | Requests | YouTube Music provider calls with explicit timeouts |
 | Python package manager | uv | Reproducible dependency resolution |
 | Dependency manifest | pyproject.toml + uv.lock | Direct dependencies and exact lock |
 | Metadata resolver | In-process provider adapters | YouTube Music search plus Apple catalogue cross-checking |

@@ -53,12 +53,11 @@ def _duration_seconds(value: Any) -> int | None:
 
 
 def _normalized_text(value: str) -> str:
-    value = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()
-    value = value.casefold()
+    value = unicodedata.normalize("NFKC", value).casefold()
     value = re.sub(r"\([^)]*\b(?:remaster(?:ed)?|radio edit|single version|album version)\b[^)]*\)", " ", value)
     value = re.sub(r"\[[^]]*\b(?:remaster(?:ed)?|radio edit|single version|album version)\b[^]]*\]", " ", value)
     value = re.sub(r"\b(?:official audio|official video|lyrics?|visuali[sz]er)\b", " ", value)
-    value = re.sub(r"[^a-z0-9]+", " ", value)
+    value = "".join(character if character.isalnum() else " " for character in value)
     return " ".join(value.split())
 
 
@@ -110,7 +109,11 @@ def _best_apple_match(
         title_score = _similarity(title, apple_title)
         artist_score = max((_similarity(name, apple_artist) for name in artist_names), default=0.0)
         apple_duration = candidate.get("trackTimeMillis")
-        apple_duration = apple_duration if isinstance(apple_duration, int) and apple_duration > 0 else None
+        apple_duration = (
+            apple_duration
+            if isinstance(apple_duration, int) and apple_duration > 0
+            else None
+        )
         duration_delta = (
             abs(duration_ms - apple_duration)
             if duration_ms is not None and apple_duration is not None
@@ -159,14 +162,17 @@ class MusicMetadataResolver:
         configured_sources = [part.strip().lower() for part in sources.split(",") if part.strip()]
         if not configured_sources or len(set(configured_sources)) != len(configured_sources):
             raise ValueError("MUSIC_SEARCH_SOURCES must be a unique comma-separated source list.")
-        if not set(configured_sources).issubset({"applemusic", "ytmusic"}) or "ytmusic" not in configured_sources:
+        if (
+            not set(configured_sources).issubset({"applemusic", "ytmusic"})
+            or "ytmusic" not in configured_sources
+        ):
             raise ValueError("MUSIC_SEARCH_SOURCES must include ytmusic and may include applemusic.")
         if not re.fullmatch(r"[A-Z]{2}", country):
             raise ValueError("MUSIC_SEARCH_COUNTRY must be a two-letter uppercase country code.")
 
         self._sources = configured_sources
         self._country = country
-        self._ytmusic = ytmusic_client or YTMusic()
+        self._ytmusic = ytmusic_client if ytmusic_client is not None else YTMusic()
         self._owns_http_client = http_client is None
         self._http = http_client or httpx.AsyncClient(
             timeout=httpx.Timeout(timeout_seconds),
@@ -281,7 +287,9 @@ class MusicMetadataResolver:
 
             normalized.append(
                 {
-                    "canonical_id": "tf_track_" + hashlib.sha256(video_id.encode()).hexdigest()[:24],
+                    "canonical_id": (
+                        "tf_track_" + hashlib.sha256(video_id.encode()).hexdigest()[:24]
+                    ),
                     "title": title,
                     "artists": artists,
                     "album": album,

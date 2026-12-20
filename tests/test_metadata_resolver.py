@@ -10,6 +10,7 @@ from app.services.metadata_resolver import (
 )
 
 
+
 def youtube_result(
     video_id="abcdefghijk",
     title="Alfaaz",
@@ -32,6 +33,7 @@ def youtube_result(
     }
 
 
+
 def apple_result(
     track_id=12345,
     title="Alfaaz",
@@ -47,6 +49,7 @@ def apple_result(
     }
 
 
+
 class FakeYTMusic:
     def __init__(self, results=None, error=None):
         self.results = results if results is not None else [youtube_result()]
@@ -58,6 +61,7 @@ class FakeYTMusic:
         if self.error:
             raise self.error
         return self.results[: kwargs["limit"]]
+
 
 @pytest.mark.asyncio
 async def test_search_cross_checks_youtube_music_with_apple_metadata():
@@ -80,9 +84,7 @@ async def test_search_cross_checks_youtube_music_with_apple_metadata():
     finally:
         await http.aclose()
 
-    assert youtube.calls == [
-        ("Alfaaz", {"filter": "songs", "limit": 10, "ignore_spelling": True})
-    ]
+    assert youtube.calls == [("Alfaaz", {"filter": "songs", "limit": 10, "ignore_spelling": True})]
     assert requests[0].url.host == "itunes.apple.com"
     assert requests[0].url.params["media"] == "music"
     assert requests[0].url.params["entity"] == "song"
@@ -96,6 +98,7 @@ async def test_search_cross_checks_youtube_music_with_apple_metadata():
     assert result["ytmusic_url"] == "https://music.youtube.com/watch?v=abcdefghijk"
     assert result["duration_ms"] == 210000
     assert result["images"][-1]["url"] == "https://images.example/cover-600.jpg"
+
 
 @pytest.mark.asyncio
 async def test_apple_mismatch_keeps_candidate_as_probable():
@@ -121,6 +124,7 @@ async def test_apple_mismatch_keeps_candidate_as_probable():
     assert result["available_on"] == ["ytmusic"]
     assert result["source_ids"] == {"ytmusic": "abcdefghijk"}
 
+
 @pytest.mark.asyncio
 async def test_apple_provider_failure_degrades_to_probable_results():
     async def handler(request: httpx.Request):
@@ -140,6 +144,7 @@ async def test_apple_provider_failure_degrades_to_probable_results():
     assert payload["results"][0]["identity_status"] == "probable"
     assert payload["results"][0]["available_on"] == ["ytmusic"]
 
+
 @pytest.mark.asyncio
 async def test_youtube_music_failure_fails_search():
     resolver = MusicMetadataResolver(
@@ -149,6 +154,7 @@ async def test_youtube_music_failure_fails_search():
 
     with pytest.raises(MetadataUnavailable):
         await resolver.search("Alfaaz", page=1, limit=10)
+
 
 @pytest.mark.asyncio
 async def test_search_filters_invalid_or_unavailable_youtube_candidates():
@@ -167,6 +173,7 @@ async def test_search_filters_invalid_or_unavailable_youtube_candidates():
     assert len(payload["results"]) == 1
     assert payload["results"][0]["video_id"] == "mnopqrstuvw"
 
+
 @pytest.mark.asyncio
 async def test_search_paginates_provider_candidates():
     results = [
@@ -182,13 +189,16 @@ async def test_search_paginates_provider_candidates():
     assert youtube.calls[0][1]["limit"] == 2
     assert [item["title"] for item in payload["results"]] == ["Song Two"]
 
+
 def test_resolver_requires_youtube_music_as_a_source():
     with pytest.raises(ValueError, match="must include ytmusic"):
         MusicMetadataResolver(sources="applemusic")
 
+
 def test_normalized_text_preserves_non_latin_song_titles():
     assert _normalized_text("दिल से") == "दिल से"
     assert _normalized_text("दिल से") == _normalized_text("दिल से")
+
 
 def test_default_youtube_music_session_has_timeout_and_closes(monkeypatch):
     from app.services import metadata_resolver as module

@@ -39,6 +39,10 @@ The old immediate /api/track flow is not compatible with an asynchronous extract
 
 ### Search
 
+**Tune Fetcher side:** Implemented in Phase 2 on `feat/phase-1-foundation`. The endpoint is `GET /api/search?q=...`, protected by a server-to-server bearer token. It returns `data.tracks.items` and a numeric temporary result reference. No Sync In It code has been changed yet.
+
+
+
 Keep the existing browser UI search behavior initially.
 
 1. Frontend sends its existing search request to Sync In It room service.

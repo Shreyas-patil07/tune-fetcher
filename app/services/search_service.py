@@ -83,10 +83,16 @@ def _artwork_url(value: Any) -> str | None:
         return None
 
     images = [image for image in value if isinstance(image, dict)]
-    images.sort(
-        key=lambda image: int(image.get("width") or 0) * int(image.get("height") or 0),
-        reverse=True,
-    )
+
+    def image_area(image: dict[str, Any]) -> int:
+        try:
+            width = max(0, int(image.get("width") or 0))
+            height = max(0, int(image.get("height") or 0))
+            return width * height
+        except (TypeError, ValueError):
+            return 0
+
+    images.sort(key=image_area, reverse=True)
     for image in images:
         raw_url = image.get("url")
         if not isinstance(raw_url, str):

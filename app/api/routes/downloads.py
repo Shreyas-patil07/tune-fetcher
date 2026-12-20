@@ -295,7 +295,9 @@ async def download_file(
 
     artifact_key = job.get("artifact_key")
     if not isinstance(artifact_key, str) or not artifact_key:
-        raise _error(410, "artifact_unavailable", "The temporary audio file is no longer available.")
+        raise _error(
+            410, "artifact_unavailable", "The temporary audio file is no longer available."
+        )
 
     storage = request.app.state.artifact_storage
     if storage.is_remote:

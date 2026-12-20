@@ -9,6 +9,7 @@ description = "API-first music discovery and authorized audio retrieval service.
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+  "boto3>=1.35,<2.0",
   "fastapi>=0.115,<1.0",
   "httpx>=0.27,<1.0",
   "pydantic-settings>=2.6,<3.0",

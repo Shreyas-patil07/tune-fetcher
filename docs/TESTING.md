@@ -1,7 +1,7 @@
 # Testing Strategy
 
 **Status:** Frozen v1 quality baseline  
-**Implementation status:** Tests are not yet implemented.
+**Implementation status:** API, worker, OMMR, local/R2 storage and cleanup tests are implemented. CI execution and live external acceptance are tracked separately.
 
 ## 1. Quality objectives
 
@@ -149,3 +149,30 @@ Do not release until:
 - Sync In It import and multi-device playback regressions pass;
 - authentication, SSRF, worker isolation and abuse tests pass;
 - operations and rollback steps are documented.
+
+
+## 7. Phase 4 artifact storage tests
+
+Automated tests use a local temporary directory and a fake S3-compatible client. They cover:
+- atomic local storage writes, traversal rejection, object listing and idempotent delete;
+- R2 upload metadata, private presigned GET parameters, URL lifetime clamping and missing-object mapping;
+- API bearer authentication, local streaming and HTTP 307 signed redirect behavior;
+- artifact expiry cleanup, orphan cleanup and preservation of still-referenced objects;
+- readiness failure without leaking storage diagnostics.
+
+No automated test contacts a real Cloudflare account or uploads real media to R2.
+
+## 8. Controlled R2 acceptance
+
+Before staging:
+1. Create a dedicated private R2 bucket.
+2. Configure a least-privilege R2 S3 API token and set the `R2_*` secrets outside Git.
+3. Set `STORAGE_BACKEND=s3` and deploy the same configuration to API, worker and exactly one cleanup service.
+4. Upload a small synthetic MP3 fixture through the storage adapter.
+5. Confirm the bucket does not permit anonymous reads.
+6. Call the authenticated file route; verify a 307 redirect and successful retrieval through the short-lived URL.
+7. Verify the URL expires no later than the artifact expiry.
+8. Set a short test artifact TTL, wait for the cleanup interval, and confirm the object is deleted and subsequent API access returns an expired/unavailable response.
+9. Verify the R2 lifecycle safety-net rule is active for the configured artifact prefix.
+
+Do not run this acceptance using media unless the requesting user owns it or has permission to download and process it.

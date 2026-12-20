@@ -1,7 +1,7 @@
 # Security and Authorized-Use Baseline
 
 **Status:** Frozen v1 security requirements  
-**Implementation status:** Phase 3 implements service authentication, OMMR-only source selection, worker-side URL revalidation, explicit authorization attestation, bounded subprocess execution and per-job cleanup. Production rate limiting, full network egress restrictions and container hardening remain open.
+**Implementation status:** Phases 1–4 implement service authentication, OMMR-only source selection, worker-side URL revalidation, explicit authorization attestation, bounded subprocess execution, local/R2 storage adapters, signed artifact redirects and expiry cleanup. Production rate limiting, full network egress restrictions and container hardening remain open.
 
 ## 1. Security objectives
 
@@ -67,10 +67,12 @@ Do not add Google Search or arbitrary YouTube title search as a fallback when OM
 
 ## 6. Artifact and data protection
 
-- Keep the production object bucket private.
-- Use random object keys; never use raw user filenames as object paths.
-- Generate short-lived signed URLs or stream through an authenticated endpoint.
-- Apply object lifecycle expiry and an application cleanup job.
+- Keep the production R2 bucket private; do not enable public bucket access or custom-domain public delivery.
+- Use the configured `artifacts/` prefix and opaque job IDs as object keys; never use raw user filenames as object paths.
+- Require the service bearer token at the API file route. For R2, verify object existence and return a short-lived presigned GET redirect whose expiry is capped by the artifact's remaining TTL.
+- Keep signed URLs out of JSON, job metadata and logs; use `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer` on the redirect.
+- Run exactly one cleanup service instance. It deletes objects at their recorded expiry and old unreferenced objects after a safety grace period.
+- Configure the R2 bucket lifecycle rule as a delayed safety net; it does not replace the application's minute-level cleanup.
 - Redact signed URLs from logs and error traces.
 - Do not cache permanent audio files.
 - Do not place audio artifacts in GitHub releases, public static hosting or a public bucket.
@@ -112,7 +114,8 @@ Before production:
 - URL validation and SSRF regression tests pass;
 - worker executes unprivileged with bounded resources;
 - no secret appears in logs or API responses;
-- artifact expiry and signed URL expiry are verified;
+- artifact expiry, R2 private access and signed URL expiry are verified;
+- the cleanup process deletes expired objects and preserves active references;
 - queue exhaustion and rate limiting are tested;
 - container and dependency scans run in CI;
 - authorized-use policy is published and reviewed.

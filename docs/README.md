@@ -36,4 +36,4 @@ This directory is the engineering reference for Tune Fetcher v1.
 | Implemented | Present in the repository and backed by tests |
 | Verified | Tested against the stated acceptance criteria |
 
-All current application capabilities are planned, not implemented.
+Phases 1–3 are merged to `main`. Phase 4 storage and cleanup work is under review on `feat/phase-4-r2-artifacts`; consult ROADMAP.md for CI and external acceptance status.

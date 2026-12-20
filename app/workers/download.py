@@ -7,6 +7,7 @@ from pathlib import Path
 from redis import Redis
 
 from app.core.config import get_settings
+from app.services.artifact_storage import create_artifact_storage
 from app.services.download_jobs import DownloadJobStore
 from app.services.media_extractor import (
     MediaExtractionCancelled,
@@ -52,8 +53,10 @@ def process_download_job(job_id: str, recording: dict) -> None:
         raise RuntimeError("REDIS_URL must be configured before processing download jobs.")
 
     redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    storage = None
     now = datetime.now(UTC)
     try:
+        storage = create_artifact_storage(settings)
         job = _read_job(redis, job_id)
         if not job or job.get("status") != "queued":
             return
@@ -78,7 +81,6 @@ def process_download_job(job_id: str, recording: dict) -> None:
 
         storage_root = Path(settings.local_storage_path).resolve()
         storage_root.mkdir(parents=True, exist_ok=True)
-        artifact_path = storage_root / f"{job_id}.mp3"
 
         with tempfile.TemporaryDirectory(prefix=f"{job_id}-", dir=storage_root) as temp:
             work_dir = Path(temp)
@@ -94,9 +96,8 @@ def process_download_job(job_id: str, recording: dict) -> None:
             )
             if cancellation_requested():
                 raise MediaExtractionCancelled
-            if artifact_path.exists():
-                artifact_path.unlink()
-            output_path.replace(artifact_path)
+            artifact_key = f"{settings.r2_artifact_prefix}{job_id}.mp3"
+            storage.store_file(output_path, artifact_key, "audio/mpeg")
 
         completed_at = datetime.now(UTC)
         expires_at = completed_at + timedelta(seconds=settings.artifact_ttl_seconds)
@@ -114,6 +115,7 @@ def process_download_job(job_id: str, recording: dict) -> None:
             status="completed",
             completed_at=completed_at.isoformat().replace("+00:00", "Z"),
             artifact=artifact,
+            artifact_key=artifact_key,
             file_url=f"/v1/downloads/{job_id}/file",
             error=None,
         )
@@ -149,4 +151,7 @@ def process_download_job(job_id: str, recording: dict) -> None:
         )
     finally:
         redis.delete(DownloadJobStore.cancel_key(job_id))
+        close = getattr(storage, "close", None)
+        if callable(close):
+            close()
         redis.close()

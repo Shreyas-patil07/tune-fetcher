@@ -12,6 +12,7 @@ from app.api.routes.health import router as health_router
 from app.api.routes.music import router as music_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
+from app.services.artifact_storage import create_artifact_storage
 from app.services.download_queue import RQDownloadQueue
 from app.services.ommr_client import OMMRClient
 
@@ -24,6 +25,7 @@ def create_app(
     redis_client=None,
     ommr_client=None,
     download_queue=None,
+    artifact_storage=None,
 ) -> FastAPI:
     config = settings or get_settings()
 
@@ -56,6 +58,11 @@ def create_app(
             client = application.state.ommr_client
             if application.state.owns_ommr_client and client is not None:
                 await client.aclose()
+            storage = application.state.artifact_storage
+            if application.state.owns_artifact_storage:
+                close = getattr(storage, "close", None)
+                if callable(close):
+                    close()
 
     application = FastAPI(
         title="Tune Fetcher API",
@@ -71,6 +78,8 @@ def create_app(
         timeout_seconds=config.ommr_timeout_seconds,
     )
     application.state.owns_ommr_client = ommr_client is None
+    application.state.artifact_storage = artifact_storage or create_artifact_storage(config)
+    application.state.owns_artifact_storage = artifact_storage is None
 
     @application.middleware("http")
     async def request_context(request: Request, call_next):

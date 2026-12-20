@@ -1,5 +1,10 @@
 import json
+from datetime import UTC, datetime
 
+from app.services.artifact_storage import (
+    ArtifactStorageError,
+    LocalArtifactStorage,
+)
 from app.services.download_jobs import DownloadJobStore
 from app.services.download_queue import DownloadQueueFull
 
@@ -20,6 +25,32 @@ def create_download(client, result_id, headers=None, **overrides):
         **overrides,
     }
     return client.post("/v1/downloads", headers={**AUTH, **(headers or {})}, json=payload)
+
+
+def create_completed_job(application, job_id, artifact_key):
+    now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    record = {
+        "job_id": job_id,
+        "status": "completed",
+        "progress": None,
+        "created_at": now,
+        "updated_at": now,
+        "started_at": now,
+        "completed_at": now,
+        "artifact": {
+            "format": "mp3",
+            "content_type": "audio/mpeg",
+            "size_bytes": 14,
+            "duration_seconds": 12,
+            "expires_at": "2099-01-01T00:00:00Z",
+        },
+        "artifact_key": artifact_key,
+        "file_url": f"/v1/downloads/{job_id}/file",
+        "error": None,
+    }
+    application.state.redis.values[f"{DownloadJobStore.JOB_KEY_PREFIX}{job_id}"] = json.dumps(
+        record
+    )
 
 
 def test_create_download_resolves_before_enqueueing(client, application):
@@ -133,40 +164,75 @@ def test_terminal_job_cannot_be_cancelled(client, application):
     assert response.json()["error"]["code"] == "job_already_terminal"
 
 
-def test_file_route_streams_unexpired_completed_mp3(client, application, tmp_path):
-    from datetime import UTC, datetime
-
-    application.state.settings.local_storage_path = str(tmp_path)
+def test_file_route_streams_unexpired_local_mp3(client, application, tmp_path):
     job_id = "a" * 32
-    (tmp_path / f"{job_id}.mp3").write_bytes(b"ID3-test-audio")
-    now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-    record = {
-        "job_id": job_id,
-        "status": "completed",
-        "progress": None,
-        "created_at": now,
-        "updated_at": now,
-        "started_at": now,
-        "completed_at": now,
-        "artifact": {
-            "format": "mp3",
-            "content_type": "audio/mpeg",
-            "size_bytes": 14,
-            "duration_seconds": 12,
-            "expires_at": "2099-01-01T00:00:00Z",
-        },
-        "file_url": f"/v1/downloads/{job_id}/file",
-        "error": None,
-    }
-    application.state.redis.values[f"{DownloadJobStore.JOB_KEY_PREFIX}{job_id}"] = json.dumps(
-        record
-    )
+    source = tmp_path / "source.mp3"
+    source.write_bytes(b"ID3-test-audio")
+    storage = LocalArtifactStorage(tmp_path / "storage")
+    storage.store_file(source, f"artifacts/{job_id}.mp3", "audio/mpeg")
+    application.state.artifact_storage = storage
+    create_completed_job(application, job_id, f"artifacts/{job_id}.mp3")
 
     response = client.get(f"/v1/downloads/{job_id}/file", headers=AUTH)
 
     assert response.status_code == 200
     assert response.headers["content-type"] == "audio/mpeg"
     assert response.content == b"ID3-test-audio"
+    assert response.headers["cache-control"] == "private, no-store"
+
+
+def test_file_route_redirects_to_short_lived_private_r2_url(client, application):
+    class FakeRemoteStorage:
+        is_remote = True
+
+        def __init__(self):
+            self.calls = []
+
+        def create_download_url(self, key, filename, expires_in):
+            self.calls.append((key, filename, expires_in))
+            return "https://account.r2.example/signed-object"
+
+    job_id = "b" * 32
+    artifact_key = f"artifacts/{job_id}.mp3"
+    storage = FakeRemoteStorage()
+    application.state.artifact_storage = storage
+    create_completed_job(application, job_id, artifact_key)
+
+    response = client.get(
+        f"/v1/downloads/{job_id}/file",
+        headers=AUTH,
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 307
+    assert response.headers["location"] == "https://account.r2.example/signed-object"
+    assert response.headers["cache-control"] == "private, no-store"
+    assert response.headers["referrer-policy"] == "no-referrer"
+    assert storage.calls == [(artifact_key, f"{job_id}.mp3", 60)]
+
+
+def test_file_route_returns_service_unavailable_when_r2_signing_fails(client, application):
+    class UnavailableRemoteStorage:
+        is_remote = True
+
+        def create_download_url(self, key, filename, expires_in):
+            raise ArtifactStorageError("private upstream diagnostics")
+
+    job_id = "c" * 32
+    application.state.artifact_storage = UnavailableRemoteStorage()
+    create_completed_job(application, job_id, f"artifacts/{job_id}.mp3")
+
+    response = client.get(f"/v1/downloads/{job_id}/file", headers=AUTH)
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "artifact_storage_unavailable"
+    assert "private upstream diagnostics" not in response.text
+
+
+def test_file_route_requires_authentication(client):
+    response = client.get(f"/v1/downloads/{'d' * 32}/file")
+
+    assert response.status_code == 401
 
 
 def test_queue_full_fails_without_running_extraction(client, application):

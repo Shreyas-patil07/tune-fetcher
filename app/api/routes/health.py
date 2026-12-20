@@ -1,4 +1,8 @@
+import asyncio
+
 from fastapi import APIRouter, HTTPException, Request, status
+
+from app.services.artifact_storage import ArtifactStorageError
 
 router = APIRouter(tags=["health"])
 
@@ -31,4 +35,19 @@ async def readyz(request: Request) -> dict[str, object]:
             },
         ) from exc
 
-    return {"status": "ready", "dependencies": {"redis": "ready"}}
+    storage = request.app.state.artifact_storage
+    try:
+        await asyncio.to_thread(storage.check_ready)
+    except ArtifactStorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "artifact_storage_unavailable",
+                "message": "Artifact storage is not available.",
+            },
+        ) from exc
+
+    return {
+        "status": "ready",
+        "dependencies": {"redis": "ready", "artifact_storage": "ready"},
+    }

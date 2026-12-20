@@ -1,13 +1,13 @@
+import asyncio
 import hashlib
 import json
 import re
 import uuid
 from datetime import UTC, datetime
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi import Path as APIPath
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 
 from app.core.auth import require_service_token
 from app.schemas.downloads import (
@@ -15,6 +15,7 @@ from app.schemas.downloads import (
     DownloadCreateRequest,
     DownloadStatusResponse,
 )
+from app.services.artifact_storage import ArtifactNotFound, ArtifactStorageError
 from app.services.download_jobs import (
     DownloadJobStore,
     DownloadJobStoreError,
@@ -158,6 +159,7 @@ async def create_download(
         "started_at": None,
         "completed_at": None,
         "artifact": None,
+        "artifact_key": None,
         "file_url": None,
         "error": None,
     }
@@ -282,17 +284,65 @@ async def download_file(
 
     try:
         expires_at = datetime.fromisoformat(job["artifact"]["expires_at"].replace("Z", "+00:00"))
-    except (KeyError, AttributeError, ValueError) as exc:
+    except (KeyError, AttributeError, TypeError, ValueError) as exc:
         raise _error(410, "artifact_expired", "The temporary audio file has expired.") from exc
-    if expires_at <= datetime.now(UTC):
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    remaining_seconds = int((expires_at - datetime.now(UTC)).total_seconds())
+    if remaining_seconds <= 0:
         raise _error(410, "artifact_expired", "The temporary audio file has expired.")
 
-    storage_root = Path(request.app.state.settings.local_storage_path).resolve()
-    artifact_path = (storage_root / f"{job_id}.mp3").resolve()
-    if artifact_path.parent != storage_root or not artifact_path.is_file():
+    artifact_key = job.get("artifact_key")
+    if not isinstance(artifact_key, str) or not artifact_key:
         raise _error(
             410, "artifact_unavailable", "The temporary audio file is no longer available."
         )
+
+    storage = request.app.state.artifact_storage
+    if storage.is_remote:
+        expires_in = min(
+            request.app.state.settings.artifact_download_url_ttl_seconds,
+            remaining_seconds,
+        )
+        try:
+            signed_url = await asyncio.to_thread(
+                storage.create_download_url,
+                artifact_key,
+                f"{job_id}.mp3",
+                expires_in,
+            )
+        except ArtifactNotFound as exc:
+            raise _error(
+                410, "artifact_unavailable", "The temporary audio file is no longer available."
+            ) from exc
+        except ArtifactStorageError as exc:
+            raise _error(
+                503, "artifact_storage_unavailable", "The audio file is temporarily unavailable."
+            ) from exc
+
+        if not signed_url:
+            raise _error(
+                503, "artifact_storage_unavailable", "The audio file is temporarily unavailable."
+            )
+        return RedirectResponse(
+            signed_url,
+            status_code=status.HTTP_307_TEMPORARY_REDIRECT,
+            headers={
+                "Cache-Control": "private, no-store",
+                "Referrer-Policy": "no-referrer",
+            },
+        )
+
+    try:
+        artifact_path = storage.local_path(artifact_key)
+    except ArtifactNotFound as exc:
+        raise _error(
+            410, "artifact_unavailable", "The temporary audio file is no longer available."
+        ) from exc
+    except ArtifactStorageError as exc:
+        raise _error(
+            503, "artifact_storage_unavailable", "The audio file is temporarily unavailable."
+        ) from exc
 
     return FileResponse(
         artifact_path,

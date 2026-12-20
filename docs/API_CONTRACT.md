@@ -1,7 +1,7 @@
 # API Contract
 
 **API baseline:** v1  
-**Status:** `GET /api/search`, download creation, job status, cancellation and local file streaming are implemented in Phase 3. R2 storage remains Phase 4.
+**Status:** Search, download jobs, status, cancellation and the storage-backed file route are implemented. Phase 4 adds local/R2 adapters, authenticated signed R2 redirects and expiry cleanup.
 
 ## 1. Base conventions
 
@@ -155,13 +155,13 @@ Terminal completed response:
       "file_url": "/v1/downloads/01J...opaque/file"
     }
 
-The API must not expose local filesystem paths, storage credentials, raw yt-dlp output or signed object-store credentials. Job IDs are 32-character lowercase hexadecimal identifiers.
+The API must not expose local filesystem paths, R2 credentials, internal object keys, raw yt-dlp output or signed URLs in JSON responses, job metadata responses or logs. A signed URL is emitted only as the authenticated file route's redirect `Location` header. Job IDs are 32-character lowercase hexadecimal identifiers.
 
 ### GET /v1/downloads/{job_id}/file
 
-Downloads the completed artifact. Phase 3 streams the file from the shared local artifact volume using an authenticated `FileResponse`. Phase 4 will replace the local implementation with the storage interface and private R2 delivery without changing the public route.
+Downloads the completed artifact through the configured storage adapter. With local storage, the authenticated API streams the file using `FileResponse`. With R2, the authenticated API verifies that the object exists and responds with HTTP 307 to a presigned R2 GET URL. The URL lifetime is the smaller of `ARTIFACT_DOWNLOAD_URL_TTL_SECONDS` and the remaining artifact lifetime; it defaults to 60 seconds and is never longer than the artifact's configured TTL. The bucket remains private.
 
-This endpoint returns a conflict while the job is not completed and an expired/not-found response once the artifact TTL has elapsed.
+The object key is internal job metadata and is never included in API responses. The route returns a conflict while the job is not completed and an expired/unavailable response when the artifact has expired or has already been removed.
 
 ### DELETE /v1/downloads/{job_id}
 
@@ -172,7 +172,7 @@ Requests cancellation. Queued jobs are marked cancelled and revoked from RQ wher
 | Route | Purpose |
 |---|---|
 | GET /healthz | Process liveness; no external dependency guarantee |
-| GET /readyz | API can reach required Redis and storage dependencies; OMMR readiness is reported separately or with a bounded probe |
+| GET /readyz | API can reach Redis and the configured local/R2 artifact storage; OMMR readiness is reported separately or with a bounded probe |
 
 Health responses must not expose environment values, secrets or internal network details.
 

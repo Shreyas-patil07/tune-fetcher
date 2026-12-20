@@ -1,0 +1,14 @@
+{
+  "Rules": [
+    {
+      "ID": "expire-tune-fetcher-temporary-audio",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "artifacts/"
+      },
+      "Expiration": {
+        "Days": 1
+      }
+    }
+  ]
+}

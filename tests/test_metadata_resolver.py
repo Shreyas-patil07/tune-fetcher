@@ -10,7 +10,6 @@ from app.services.metadata_resolver import (
 )
 
 
-
 def youtube_result(
     video_id="abcdefghijk",
     title="Alfaaz",
@@ -33,7 +32,6 @@ def youtube_result(
     }
 
 
-
 def apple_result(
     track_id=12345,
     title="Alfaaz",
@@ -47,7 +45,6 @@ def apple_result(
         "collectionName": "Example Album",
         "trackTimeMillis": duration_ms,
     }
-
 
 
 class FakeYTMusic:

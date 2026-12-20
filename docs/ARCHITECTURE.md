@@ -2,7 +2,7 @@
 
 **Baseline:** Independent API with a separately operated worker  
 **Status:** Frozen v1 architecture  
-**Implementation status:** Documentation only
+**Implementation status:** Phases 1–3 are merged; Phase 4 storage and cleanup adapters are implemented on the review branch.
 
 ## 1. Architecture decision
 
@@ -13,7 +13,8 @@ The v1 runtime contains:
 - RQ worker process;
 - Redis;
 - OMMR as an external HTTP dependency;
-- temporary artifact storage.
+- temporary artifact storage behind a storage interface;
+- a dedicated periodic cleanup process that reconciles Redis job metadata with local/R2 objects.
 
 The API and worker share application code and configuration but run as separate processes/containers. Start with one API instance and one worker process group. Scale worker concurrency independently when measured demand requires it.
 

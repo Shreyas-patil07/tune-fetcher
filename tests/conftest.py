@@ -32,8 +32,29 @@ class FakeRedis:
             raise ConnectionError("Redis unavailable")
         return self.values.get(name)
 
+    async def delete(self, name: str):
+        self.values.pop(name, None)
+        self.expiries.pop(name, None)
+        return 1
+
     async def aclose(self) -> None:
         return None
+
+
+class FakeDownloadQueue:
+    def __init__(self) -> None:
+        self.jobs: dict[str, dict] = {}
+        self.cancelled: list[str] = []
+        self.raise_on_enqueue: Exception | None = None
+
+    async def enqueue(self, job_id: str, recording: dict) -> None:
+        if self.raise_on_enqueue:
+            raise self.raise_on_enqueue
+        self.jobs[job_id] = recording
+
+    async def cancel(self, job_id: str) -> bool:
+        self.cancelled.append(job_id)
+        return True
 
 
 class FakeOMMR:
@@ -111,6 +132,7 @@ def application():
     app = create_app(settings)
     app.state.redis = FakeRedis()
     app.state.ommr_client = FakeOMMR()
+    app.state.download_queue = FakeDownloadQueue()
     return app
 
 

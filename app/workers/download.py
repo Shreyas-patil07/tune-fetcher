@@ -1,0 +1,152 @@
+import json
+import logging
+import tempfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from redis import Redis
+
+from app.core.config import get_settings
+from app.services.download_jobs import DownloadJobStore
+from app.services.media_extractor import (
+    MediaExtractionCancelled,
+    MediaExtractionError,
+    extract_mp3,
+)
+
+logger = logging.getLogger("tune_fetcher.download_worker")
+
+
+def _job_key(job_id: str) -> str:
+    return f"{DownloadJobStore.JOB_KEY_PREFIX}{job_id}"
+
+
+def _read_job(redis: Redis, job_id: str) -> dict | None:
+    raw = redis.get(_job_key(job_id))
+    if raw is None:
+        return None
+    try:
+        value = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _update_job(redis: Redis, job_id: str, ttl: int, **changes) -> dict | None:
+    value = _read_job(redis, job_id)
+    if value is None:
+        return None
+    value.update(changes)
+    value["updated_at"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    redis.set(_job_key(job_id), json.dumps(value, separators=(",", ":")), ex=ttl)
+    return value
+
+
+def _cancelled(redis: Redis, job_id: str) -> bool:
+    return bool(redis.exists(DownloadJobStore.cancel_key(job_id)))
+
+
+def process_download_job(job_id: str, recording: dict) -> None:
+    settings = get_settings()
+    if not settings.redis_url:
+        raise RuntimeError("REDIS_URL must be configured before processing download jobs.")
+
+    redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    now = datetime.now(timezone.utc)
+    try:
+        job = _read_job(redis, job_id)
+        if not job or job.get("status") != "queued":
+            return
+        if _cancelled(redis, job_id):
+            _update_job(
+                redis,
+                job_id,
+                settings.job_metadata_ttl_seconds,
+                status="cancelled",
+                completed_at=now.isoformat().replace("+00:00", "Z"),
+            )
+            return
+
+        _update_job(
+            redis,
+            job_id,
+            settings.job_metadata_ttl_seconds,
+            status="running",
+            started_at=now.isoformat().replace("+00:00", "Z"),
+            progress=None,
+        )
+
+        storage_root = Path(settings.local_storage_path).resolve()
+        storage_root.mkdir(parents=True, exist_ok=True)
+        artifact_path = storage_root / f"{job_id}.mp3"
+
+        with tempfile.TemporaryDirectory(prefix=f"{job_id}-", dir=storage_root) as temp:
+            work_dir = Path(temp)
+
+            def cancellation_requested() -> bool:
+                return _cancelled(redis, job_id)
+
+            output_path, duration_seconds, size_bytes = extract_mp3(
+                recording=recording,
+                work_dir=work_dir,
+                settings=settings,
+                cancelled=cancellation_requested,
+            )
+            if cancellation_requested():
+                raise MediaExtractionCancelled
+            if artifact_path.exists():
+                artifact_path.unlink()
+            output_path.replace(artifact_path)
+
+        completed_at = datetime.now(timezone.utc)
+        expires_at = completed_at + timedelta(seconds=settings.artifact_ttl_seconds)
+        artifact = {
+            "format": "mp3",
+            "content_type": "audio/mpeg",
+            "size_bytes": size_bytes,
+            "duration_seconds": duration_seconds,
+            "expires_at": expires_at.isoformat().replace("+00:00", "Z"),
+        }
+        _update_job(
+            redis,
+            job_id,
+            settings.job_metadata_ttl_seconds,
+            status="completed",
+            completed_at=completed_at.isoformat().replace("+00:00", "Z"),
+            artifact=artifact,
+            file_url=f"/v1/downloads/{job_id}/file",
+            error=None,
+        )
+        logger.info("Download job completed", extra={"job_id": job_id})
+    except MediaExtractionCancelled:
+        _update_job(
+            redis,
+            job_id,
+            settings.job_metadata_ttl_seconds,
+            status="cancelled",
+            completed_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        )
+        logger.info("Download job cancelled", extra={"job_id": job_id})
+    except MediaExtractionError:
+        logger.exception("Download job processing failed", extra={"job_id": job_id})
+        _update_job(
+            redis,
+            job_id,
+            settings.job_metadata_ttl_seconds,
+            status="failed",
+            completed_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            error={"code": "download_failed", "message": "Audio processing failed."},
+        )
+    except Exception:
+        logger.exception("Unexpected download worker failure", extra={"job_id": job_id})
+        _update_job(
+            redis,
+            job_id,
+            settings.job_metadata_ttl_seconds,
+            status="failed",
+            completed_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            error={"code": "download_failed", "message": "Audio processing failed."},
+        )
+    finally:
+        redis.delete(DownloadJobStore.cancel_key(job_id))
+        redis.close()

@@ -196,19 +196,21 @@ class MusicMetadataResolver:
             self._ytmusic = YTMusic(requests_session=self._ytmusic_session)
         self._ytmusic_lock = asyncio.Lock()
         self._owns_http_client = http_client is None
-        self._http = http_client or httpx.AsyncClient(
-            timeout=httpx.Timeout(timeout_seconds),
-            headers={"accept": "application/json", "user-agent": "TuneFetcher/1.0"},
-        )
+        self._http = http_client
+        if self._http is None and "applemusic" in self._sources:
+            self._http = httpx.AsyncClient(
+                timeout=httpx.Timeout(timeout_seconds),
+                headers={"accept": "application/json", "user-agent": "TuneFetcher/1.0"},
+            )
 
     async def aclose(self) -> None:
-        if self._owns_http_client:
+        if self._owns_http_client and self._http is not None:
             await self._http.aclose()
         if self._ytmusic_session is not None:
             self._ytmusic_session.close()
 
     async def _search_apple(self, query: str) -> list[dict[str, Any]]:
-        if "applemusic" not in self._sources:
+        if "applemusic" not in self._sources or self._http is None:
             return []
 
         try:

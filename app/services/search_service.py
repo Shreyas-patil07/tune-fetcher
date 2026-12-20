@@ -1,11 +1,14 @@
 import json
 import secrets
+import re
 from typing import Any
 from urllib.parse import urlparse
 
 from redis.exceptions import RedisError
 
 from app.schemas.music import ArtistSummary
+
+VIDEO_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
 
 class SearchReferenceStoreError(Exception):
@@ -108,7 +111,15 @@ def normalize_search_result(value: Any) -> dict[str, Any] | None:
         return None
 
     title = value.get("title")
-    if not isinstance(title, str) or not title.strip():
+    video_id = value.get("video_id")
+    identity_status = value.get("identity_status")
+    if (
+        not isinstance(title, str)
+        or not title.strip()
+        or not isinstance(video_id, str)
+        or not VIDEO_ID_PATTERN.fullmatch(video_id)
+        or identity_status not in {"strong", "probable"}
+    ):
         return None
 
     artists = _artist_list(value.get("artists"))
@@ -122,6 +133,14 @@ def normalize_search_result(value: Any) -> dict[str, Any] | None:
     duration = duration if isinstance(duration, int) and duration > 0 else None
     canonical_id = value.get("canonical_id")
     available_on = value.get("available_on")
+    source_ids = value.get("source_ids")
+
+    normalized_source_ids = {}
+    if isinstance(source_ids, dict):
+        for source in ("ytmusic", "applemusic"):
+            provider_id = source_ids.get(source)
+            if isinstance(provider_id, (str, int)) and str(provider_id):
+                normalized_source_ids[source] = str(provider_id)
 
     return {
         "canonical_id": canonical_id if isinstance(canonical_id, str) else None,
@@ -133,5 +152,9 @@ def normalize_search_result(value: Any) -> dict[str, Any] | None:
         "image": _artwork_url(value.get("images")),
         "available_on": [source for source in available_on if isinstance(source, str)]
         if isinstance(available_on, list)
-        else [],
+        else ["ytmusic"],
+        "source_ids": normalized_source_ids,
+        "video_id": video_id,
+        "ytmusic_url": f"https://music.youtube.com/watch?v={video_id}",
+        "identity_status": identity_status,
     }

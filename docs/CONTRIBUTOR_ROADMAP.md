@@ -2,7 +2,7 @@
 
 **Project:** Tune Fetcher  
 **Audience:** Backend contributors, integration contributors and project coordinator  
-**Baseline:** Frozen v1 architecture; Phase 1 foundation scaffolded on `feat/phase-1-foundation`.
+**Baseline:** Frozen v1 architecture; Phase 1 and Phase 2 merged to `main`; Phase 3 implementation on `feat/phase-3-download-pipeline`.
 
 This roadmap divides the implementation into workstreams with clear ownership, dependencies, interfaces and acceptance criteria. It is a working plan for parallel development, not permission to change the architecture independently.
 
@@ -24,17 +24,18 @@ If implementation conflicts with a frozen decision or API contract, stop and res
 
 ## 2. Current baseline — do not assume implementation exists
 
-At the Phase 1 foundation branch:
+Current implementation baseline:
 - FastAPI application factory, environment settings and request-ID middleware are implemented.
 - Bearer-token authentication dependency and standardized HTTP/validation error handlers are implemented.
 - Liveness and Redis readiness routes are implemented.
 - An RQ worker entrypoint is implemented; no extraction jobs are registered yet.
 - Dockerfile, Compose services, .env.example, .python-version and GitHub Actions CI are present.
 - Health, authentication, settings and error-envelope tests are present.
-- OMMR search/resolution, yt-dlp/FFmpeg extraction, R2 storage and Sync In It integration are not implemented.
-- CI has not yet been verified in this development handoff.
+- OMMR search/resolution and Redis-backed search references are implemented.
+- Phase 3 download jobs, idempotency, polling/cancellation, yt-dlp/FFmpeg/FFprobe worker and local artifact streaming are implemented; automated CI is pending.
+- R2 storage, production cleanup, Sync In It integration and staging acceptance are not implemented.
 
-Check the current branch and CI before taking a task. Update this snapshot when code lands.
+Check the current branch and CI before taking a task. Do not assume live OMMR or authorized media extraction has passed staging acceptance.
 
 ## 3. Suggested workstream split
 

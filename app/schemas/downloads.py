@@ -14,7 +14,7 @@ class DownloadCreateRequest(BaseModel):
 
 class DownloadAccepted(BaseModel):
     job_id: str
-    status: Literal["queued"]
+    status: Literal["queued", "running", "completed", "failed", "cancelled"]
     status_url: str
 
 

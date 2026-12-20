@@ -1,7 +1,7 @@
 # Security and Authorized-Use Baseline
 
 **Status:** Frozen v1 security requirements  
-**Implementation status:** Not implemented
+**Implementation status:** Phase 3 implements service authentication, OMMR-only source selection, worker-side URL revalidation, explicit authorization attestation, bounded subprocess execution and per-job cleanup. Production rate limiting, full network egress restrictions and container hardening remain open.
 
 ## 1. Security objectives
 
@@ -25,7 +25,7 @@
 
 ## 3. Source URL policy and SSRF protection
 
-The client submits a result reference, never an arbitrary URL.
+The client submits a result reference, never an arbitrary URL. The download request must also set `authorized_use: true`, attesting that the requesting user owns or is authorized to download the selected content. This attestation is not treated as independent rights verification.
 
 The API must:
 1. Load the stored OMMR candidate reference.
@@ -45,7 +45,8 @@ Do not add Google Search or arbitrary YouTube title search as a fallback when OM
 - Use an unprivileged OS user.
 - Use a dedicated per-job temporary directory.
 - Use explicit subprocess arguments; never interpolate a shell command.
-- Set a hard job timeout and terminate child processes on expiry/cancellation.
+- Set a hard job timeout and terminate child process groups on expiry/cancellation.
+- Revalidate the accepted OMMR video ID and YouTube Music URL again inside the worker.
 - Enforce maximum input duration, output size and disk usage.
 - Limit worker concurrency based on memory and CPU budgets.
 - Do not mount Docker socket, application source write access or unrelated host directories into the worker.
@@ -57,7 +58,8 @@ Do not add Google Search or arbitrary YouTube title search as a fallback when OM
 - Apply query length and result-count bounds.
 - Rate-limit by service identity and route.
 - Cap concurrent active download jobs per client.
-- Enforce an idempotency key for job-creation retries.
+- Support an idempotency key for job-creation retries and reject mismatched reuse.
+- Enforce a configured maximum queue depth before enqueueing.
 - Reject unsupported output formats and malformed result IDs.
 - Set explicit OMMR timeouts and bounded retries.
 - Return 429 or 503 when limits/capacity are exceeded; do not enqueue unlimited work.

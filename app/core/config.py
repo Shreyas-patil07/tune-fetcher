@@ -63,9 +63,7 @@ class Settings(BaseSettings):
             raise ValueError("S3 storage is not configured until Phase 4.")
 
         if self.max_audio_download_bytes < self.max_audio_output_bytes:
-            raise ValueError(
-                "MAX_AUDIO_DOWNLOAD_BYTES must be at least MAX_AUDIO_OUTPUT_BYTES."
-            )
+            raise ValueError("MAX_AUDIO_DOWNLOAD_BYTES must be at least MAX_AUDIO_OUTPUT_BYTES.")
 
         return self
 

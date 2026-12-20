@@ -196,3 +196,36 @@ def test_resolver_requires_youtube_music_as_a_source():
 def test_normalized_text_preserves_non_latin_song_titles():
     assert _normalized_text("दिल से") == "दिल से"
     assert _normalized_text("दिल से") == _normalized_text("दिल से")
+
+
+
+def test_default_youtube_music_session_has_timeout_and_closes(monkeypatch):
+    from app.services import metadata_resolver as module
+
+    captured = {"closed": False, "timeout": None}
+
+    class FakeSession:
+        def request(self, *args, **kwargs):
+            captured["timeout"] = kwargs.get("timeout")
+
+        def close(self):
+            captured["closed"] = True
+
+    class FakeYTMusic:
+        def __init__(self, requests_session):
+            self.requests_session = requests_session
+
+    monkeypatch.setattr(module.requests, "Session", FakeSession)
+    monkeypatch.setattr(module, "YTMusic", FakeYTMusic)
+
+    resolver = MusicMetadataResolver(sources="ytmusic", timeout_seconds=9)
+    resolver._ytmusic_session.request("GET", "https://music.youtube.com")
+
+    assert captured["timeout"] == (5, 9)
+    assert captured["closed"] is False
+
+    import asyncio
+
+    asyncio.run(resolver.aclose())
+
+    assert captured["closed"] is True

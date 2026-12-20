@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, PositiveInt, SecretStr, field_validator, model_validator
+from pydantic import AnyHttpUrl, Field, PositiveInt, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,7 +33,7 @@ class Settings(BaseSettings):
 
     storage_backend: Literal["local", "s3"] = "local"
     local_storage_path: str = "./var/artifacts"
-    r2_endpoint_url: str | None = None
+    r2_endpoint_url: AnyHttpUrl | None = None
     r2_bucket: str | None = None
     r2_access_key_id: SecretStr | None = None
     r2_secret_access_key: SecretStr | None = None
@@ -105,7 +105,7 @@ class Settings(BaseSettings):
                     "R2_ENDPOINT_URL, R2_BUCKET, R2_ACCESS_KEY_ID and "
                     "R2_SECRET_ACCESS_KEY are required when STORAGE_BACKEND=s3."
                 )
-            if not self.r2_endpoint_url or not self.r2_endpoint_url.startswith("https://"):
+            if not self.r2_endpoint_url or self.r2_endpoint_url.scheme != "https":
                 raise ValueError("R2_ENDPOINT_URL must use HTTPS.")
             if not self.r2_bucket or not self.r2_bucket.strip():
                 raise ValueError("R2_BUCKET must not be empty.")

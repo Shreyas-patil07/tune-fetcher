@@ -17,22 +17,13 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    env_file:
+      - .env
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     environment:
-      APP_ENV: development
-      LOG_LEVEL: INFO
-      API_PORT: "8000"
       REDIS_URL: redis://redis:6379/0
-      SYNCINIT_SERVICE_TOKEN: ${SYNCINIT_SERVICE_TOKEN:-}
       OMMR_BASE_URL: ${OMMR_BASE_URL:-http://host.docker.internal:8080}
       LOCAL_STORAGE_PATH: /app/var/artifacts
-      MAX_QUEUE_SIZE: "100"
-      MAX_AUDIO_DOWNLOAD_BYTES: "100000000"
-      MAX_AUDIO_OUTPUT_BYTES: "100000000"
-      MAX_AUDIO_DURATION_SECONDS: "900"
-      MEDIA_PROCESS_TIMEOUT_SECONDS: "900"
-      MEDIA_PROCESS_TERMINATION_GRACE_SECONDS: "5"
-      YTDLP_SOCKET_TIMEOUT_SECONDS: "20"
     ports:
       - "8000:8000"
     volumes:
@@ -46,19 +37,29 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    env_file:
+      - .env
     command: ["python", "-m", "app.worker"]
     environment:
-      APP_ENV: development
-      LOG_LEVEL: INFO
       REDIS_URL: redis://redis:6379/0
       LOCAL_STORAGE_PATH: /app/var/artifacts
-      MAX_QUEUE_SIZE: "100"
-      MAX_AUDIO_DOWNLOAD_BYTES: "100000000"
-      MAX_AUDIO_OUTPUT_BYTES: "100000000"
-      MAX_AUDIO_DURATION_SECONDS: "900"
-      MEDIA_PROCESS_TIMEOUT_SECONDS: "900"
-      MEDIA_PROCESS_TERMINATION_GRACE_SECONDS: "5"
-      YTDLP_SOCKET_TIMEOUT_SECONDS: "20"
+    volumes:
+      - artifacts:/app/var/artifacts
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  cleanup:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    command: ["python", "-m", "app.cleanup"]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      LOCAL_STORAGE_PATH: /app/var/artifacts
     volumes:
       - artifacts:/app/var/artifacts
     depends_on:

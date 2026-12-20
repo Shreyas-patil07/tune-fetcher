@@ -1,7 +1,7 @@
 # API Contract
 
 **API baseline:** v1  
-**Status:** Frozen contract; `GET /api/search` implemented. Download routes remain planned.
+**Status:** `GET /api/search`, download creation, job status, cancellation and local file streaming are implemented in Phase 3. R2 storage remains Phase 4.
 
 ## 1. Base conventions
 
@@ -102,7 +102,8 @@ Request:
     {
       "result_id": 82736412,
       "format": "mp3",
-      "confirm_probable": false
+      "confirm_probable": false,
+      "authorized_use": true
     }
 
 Rules:
@@ -114,7 +115,8 @@ Rules:
 - `confirm_probable` defaults to false. OMMR `verified` and `strong` identities may proceed; `probable` identities require explicit `confirm_probable: true`; `weak` or missing identity status is rejected.
 - the API enqueues a job only after successful resolution.
 - the client cannot supply or override the source URL.
-- support an Idempotency-Key header for safe client retries.
+- `authorized_use` is required and must be `true`; it is an explicit client attestation that the requesting user owns or is authorized to download the content. It is not an independent rights verification.
+- support an `Idempotency-Key` header (1–128 characters from letters, digits, dot, underscore, colon or hyphen) for safe client retries. Reusing the same key and payload returns the original job; reusing it with a different payload returns 409.
 
 Response: HTTP 202 Accepted
 
@@ -153,17 +155,17 @@ Terminal completed response:
       "file_url": "/v1/downloads/01J...opaque/file"
     }
 
-The API must not expose local filesystem paths, storage credentials, raw yt-dlp output or signed object-store credentials.
+The API must not expose local filesystem paths, storage credentials, raw yt-dlp output or signed object-store credentials. Job IDs are 32-character lowercase hexadecimal identifiers.
 
 ### GET /v1/downloads/{job_id}/file
 
-Downloads the completed artifact. The implementation may stream the bytes through the API or issue a short-lived redirect to the private object URL. The public behavior is that an authenticated client receives the file or a documented redirect; the client must not rely on the internal storage provider.
+Downloads the completed artifact. Phase 3 streams the file from the shared local artifact volume using an authenticated `FileResponse`. Phase 4 will replace the local implementation with the storage interface and private R2 delivery without changing the public route.
 
 This endpoint returns a conflict while the job is not completed and an expired/not-found response once the artifact TTL has elapsed.
 
 ### DELETE /v1/downloads/{job_id}
 
-Requests cancellation. Queued jobs should be revoked where possible. Running yt-dlp/FFmpeg processes must receive a controlled termination signal and have temporary files cleaned. Cancellation is best-effort once the external process has started.
+Requests cancellation. Queued jobs are marked cancelled and revoked from RQ where possible. Running jobs receive a Redis cancellation signal; the worker terminates the yt-dlp/FFmpeg process group and the per-job temporary directory is removed. Cancellation is best-effort once final artifact promotion has completed.
 
 ## 6. Health endpoints
 
@@ -199,16 +201,16 @@ Messages are safe for clients. Detailed provider and process diagnostics are log
 
 | HTTP | Error examples | Client behavior |
 |---|---|---|
-| 400 | invalid query, malformed ID, unsupported format | Correct request |
+| 400 | invalid query, malformed ID, unsupported format, invalid idempotency key | Correct request |
 | 401 | missing or invalid service token | Fix service authentication |
 | 403 | client not permitted for operation | Do not retry without authorization |
 | 404 | unknown job/result reference | Search again or verify ID |
-| 409 | no accepted match, job already terminal, not ready to download | Show a specific state |
+| 409 | no accepted match, probable confirmation required, idempotency conflict, terminal job, file not ready | Show a specific state |
 | 413 | configured output/request limit exceeded | Reject or choose supported input |
 | 422 | missing accepted YouTube link or unsupported resolution outcome | Ask user to choose another candidate |
 | 429 | service or client rate limit | Bounded retry with backoff |
 | 502 | OMMR/provider or storage upstream failure | Retry only when transient |
-| 503 | required dependency unavailable or queue capacity exhausted | Retry later |
+| 503 | required dependency unavailable, queue full or idempotency reservation pending | Retry later with the same idempotency key where applicable |
 | 504 | OMMR resolution or bounded operation timeout | Retry with a new request only where safe |
 
 The exact status code for OMMR no-match versus identity rejection must be implemented consistently and tested before the first release. Do not treat a valid no-match as an internal server error.

@@ -67,7 +67,12 @@ def _normalized_text(value: str) -> str:
         value,
     )
     value = re.sub(r"\b(?:official audio|official video|lyrics?|visuali[sz]er)\b", " ", value)
-    value = "".join(character if character.isalnum() else " " for character in value)
+    value = "".join(
+        character
+        if character.isalnum() or unicodedata.category(character).startswith("M")
+        else " "
+        for character in value
+    )
     return " ".join(value.split())
 
 

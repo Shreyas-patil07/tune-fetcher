@@ -63,7 +63,9 @@ async def _get_job(request: Request, job_id: str) -> dict:
     try:
         job = await _job_store(request).get(job_id)
     except DownloadJobStoreError as exc:
-        raise _error(503, "job_store_unavailable", "Download status is temporarily unavailable.") from exc
+        raise _error(
+            503, "job_store_unavailable", "Download status is temporarily unavailable."
+        ) from exc
     if job is None:
         raise _error(404, "job_not_found", "The download job was not found or has expired.")
     return job
@@ -101,10 +103,14 @@ async def create_download(
             settings.search_result_ttl_seconds,
         ).get(body.result_id)
     except SearchReferenceStoreError as exc:
-        raise _error(503, "search_reference_store_unavailable", "The selected result could not be loaded.") from exc
+        raise _error(
+            503, "search_reference_store_unavailable", "The selected result could not be loaded."
+        ) from exc
 
     if candidate is None:
-        raise _error(404, "result_reference_expired", "The selected search result has expired. Search again.")
+        raise _error(
+            404, "result_reference_expired", "The selected search result has expired. Search again."
+        )
 
     resolver = MusicResolver(request.app.state.ommr_client, settings.ommr_search_sources)
     try:
@@ -113,7 +119,9 @@ async def create_download(
             confirm_probable=body.confirm_probable,
         )
     except RecordingNotMatched as exc:
-        raise _error(409, "recording_not_matched", "OMMR could not match the selected recording.") from exc
+        raise _error(
+            409, "recording_not_matched", "OMMR could not match the selected recording."
+        ) from exc
     except RecordingIdentityNeedsConfirmation as exc:
         raise _error(
             409,
@@ -121,13 +129,21 @@ async def create_download(
             "OMMR returned a probable match. Confirm the match before downloading.",
         ) from exc
     except RecordingIdentityRejected as exc:
-        raise _error(422, "recording_identity_rejected", "OMMR did not accept this recording identity.") from exc
+        raise _error(
+            422, "recording_identity_rejected", "OMMR did not accept this recording identity."
+        ) from exc
     except YouTubeMusicLinkUnavailable as exc:
-        raise _error(422, "ytmusic_link_unavailable", "OMMR did not provide an accepted YouTube Music link.") from exc
+        raise _error(
+            422, "ytmusic_link_unavailable", "OMMR did not provide an accepted YouTube Music link."
+        ) from exc
     except OMMRNotConfigured as exc:
-        raise _error(503, "ommr_not_configured", "The music metadata service is not configured.") from exc
+        raise _error(
+            503, "ommr_not_configured", "The music metadata service is not configured."
+        ) from exc
     except (OMMRUnavailable, OMMRProtocolError, OMMRError) as exc:
-        raise _error(502, "ommr_unavailable", "Recording resolution is temporarily unavailable.") from exc
+        raise _error(
+            502, "ommr_unavailable", "Recording resolution is temporarily unavailable."
+        ) from exc
 
     now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     job_id = uuid.uuid4().hex
@@ -164,7 +180,9 @@ async def create_download(
             "The original request is still being created. Retry with the same Idempotency-Key.",
         ) from exc
     except DownloadJobStoreError as exc:
-        raise _error(503, "job_store_unavailable", "The download job could not be created.") from exc
+        raise _error(
+            503, "job_store_unavailable", "The download job could not be created."
+        ) from exc
 
     if not created:
         return DownloadAccepted(
@@ -181,20 +199,30 @@ async def create_download(
             {
                 "status": "failed",
                 "completed_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-                "error": {"code": "queue_full", "message": "The download queue is full. Try again later."},
+                "error": {
+                    "code": "queue_full",
+                    "message": "The download queue is full. Try again later.",
+                },
             },
         )
-        raise _error(503, "queue_full", "The download queue is full. Try again later.") from exc
+        raise _error(
+            503, "queue_full", "The download queue is full. Try again later."
+        ) from exc
     except DownloadQueueError as exc:
         await store.update(
             job_id,
             {
                 "status": "failed",
                 "completed_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-                "error": {"code": "queue_unavailable", "message": "The download queue is temporarily unavailable."},
+                "error": {
+                    "code": "queue_unavailable",
+                    "message": "The download queue is temporarily unavailable.",
+                },
             },
         )
-        raise _error(503, "queue_unavailable", "The download queue is temporarily unavailable.") from exc
+        raise _error(
+            503, "queue_unavailable", "The download queue is temporarily unavailable."
+        ) from exc
 
     return DownloadAccepted(
         job_id=job_id,
@@ -211,7 +239,9 @@ async def get_download_status(
     return _status_response(await _get_job(request, job_id))
 
 
-@router.delete("/{job_id}", response_model=DownloadStatusResponse, status_code=status.HTTP_202_ACCEPTED)
+@router.delete(
+    "/{job_id}", response_model=DownloadStatusResponse, status_code=status.HTTP_202_ACCEPTED
+)
 async def cancel_download(
     request: Request,
     job_id: str = APIPath(pattern=JOB_ID_PATTERN.pattern),
@@ -261,7 +291,9 @@ async def download_file(
     storage_root = Path(request.app.state.settings.local_storage_path).resolve()
     artifact_path = (storage_root / f"{job_id}.mp3").resolve()
     if artifact_path.parent != storage_root or not artifact_path.is_file():
-        raise _error(410, "artifact_unavailable", "The temporary audio file is no longer available.")
+        raise _error(
+            410, "artifact_unavailable", "The temporary audio file is no longer available."
+        )
 
     return FileResponse(
         artifact_path,

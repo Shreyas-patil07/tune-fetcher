@@ -57,8 +57,8 @@ class FakeDownloadQueue:
         return True
 
 
-class FakeOMMR:
-    def __init__(self, search_payload=None, resolve_payload=None) -> None:
+class FakeMetadataResolver:
+    def __init__(self, search_payload=None) -> None:
         self.search_payload = search_payload or {
             "query": "Alfaaz",
             "page": 1,
@@ -66,56 +66,27 @@ class FakeOMMR:
             "total": 1,
             "results": [
                 {
-                    "canonical_id": "ommr_track_example",
+                    "canonical_id": "tf_track_abcdefghijk",
                     "title": "Alfaaz",
                     "artists": [{"name": "Artist Name", "role": "main"}],
                     "album": "Example Album",
+                    "duration_ms": 210000,
                     "images": [
                         {"url": "https://images.example/cover.jpg", "width": 600, "height": 600}
                     ],
                     "available_on": ["applemusic", "ytmusic"],
+                    "source_ids": {"ytmusic": "abcdefghijk", "applemusic": "12345"},
+                    "video_id": "abcdefghijk",
+                    "ytmusic_url": "https://music.youtube.com/watch?v=abcdefghijk",
+                    "identity_status": "strong",
                 }
             ],
         }
-        self.resolve_payload = resolve_payload or {
-            "track": {
-                "canonical_id": "ommr_track_example",
-                "identity_status": "strong",
-                "title": "Alfaaz",
-                "artists": [{"name": "Artist Name", "role": "main"}],
-                "album": {"title": "Example Album"},
-                "duration_ms": 210000,
-                "ids": {"ytmusic": "abcdefghijk"},
-                "extensions": {
-                    "platform_links": {
-                        "platforms": {
-                            "ytmusic": {
-                                "id": "abcdefghijk",
-                                "id_type": "video_id",
-                                "url": "https://music.youtube.com/watch?v=abcdefghijk",
-                            },
-                            "youtube": {
-                                "id": "abcdefghijk",
-                                "id_type": "video_id",
-                                "url": "https://www.youtube.com/watch?v=abcdefghijk",
-                            },
-                        }
-                    }
-                },
-            }
-        }
         self.search_calls = []
-        self.resolve_calls = []
 
-    async def search(self, query: str, sources: str, page: int, limit: int):
-        self.search_calls.append({"query": query, "sources": sources, "page": page, "limit": limit})
+    async def search(self, query: str, page: int, limit: int):
+        self.search_calls.append({"query": query, "page": page, "limit": limit})
         return self.search_payload
-
-    async def resolve(self, artist: str, title: str, album: str | None, sources: str):
-        self.resolve_calls.append(
-            {"artist": artist, "title": title, "album": album, "sources": sources}
-        )
-        return self.resolve_payload
 
     async def aclose(self) -> None:
         return None
@@ -127,11 +98,10 @@ def application():
         app_env="test",
         redis_url=None,
         syncinit_service_token=SecretStr("test-service-token-for-local-tests"),
-        ommr_search_sources="applemusic,ytmusic",
+        music_search_sources="applemusic,ytmusic",
     )
-    app = create_app(settings)
+    app = create_app(settings, metadata_resolver=FakeMetadataResolver())
     app.state.redis = FakeRedis()
-    app.state.ommr_client = FakeOMMR()
     app.state.download_queue = FakeDownloadQueue()
     return app
 

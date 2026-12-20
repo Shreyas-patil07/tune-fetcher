@@ -13,7 +13,8 @@
 | HTTP client | HTTPX | Apple catalogue and internal service calls |
 | Python package manager | uv | Reproducible dependency resolution |
 | Dependency manifest | pyproject.toml + uv.lock | Direct dependencies and exact lock |
-| Metadata resolver | In-process provider adapters | YouTube Music search plus Apple catalogue cross-checking |\n| YouTube Music client | ytmusicapi (MIT) | Public YouTube Music song search without account authentication |
+| Metadata resolver | In-process provider adapters | YouTube Music search plus Apple catalogue cross-checking 
+| YouTube Music client | ytmusicapi (MIT) | Public YouTube Music song search without account authentication |
 | Audio extraction | yt-dlp | Extract audio from accepted source URLs |
 | JavaScript runtime | Node.js LTS | yt-dlp JavaScript challenge support |
 | Audio processing | FFmpeg + FFprobe | Conversion and output inspection |

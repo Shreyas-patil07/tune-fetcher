@@ -31,18 +31,18 @@ Current implementation baseline:
 - An RQ worker entrypoint is implemented; no extraction jobs are registered yet.
 - Dockerfile, Compose services, .env.example, .python-version and GitHub Actions CI are present.
 - Health, authentication, settings and error-envelope tests are present.
-- OMMR search/resolution and Redis-backed search references are implemented.
+- Built-in metadata search and local matching are being implemented on `feat/builtin-metadata-resolver`; Redis-backed search references are already implemented.
 - Phase 3 download jobs, idempotency, polling/cancellation, yt-dlp/FFmpeg/FFprobe worker and local artifact streaming are implemented; automated CI is pending.
 - R2 storage, production cleanup, Sync In It integration and staging acceptance are not implemented.
 
-Check the current branch and CI before taking a task. Do not assume live OMMR or authorized media extraction has passed staging acceptance.
+Check the current branch and CI before taking a task. Do not assume live provider search or authorized media extraction has passed staging acceptance.
 
 ## 3. Suggested workstream split
 
 | Workstream | Ownership | Main outputs | Depends on |
 |---|---|---|---|
 | A. API foundation and security | FastAPI scaffold, settings, auth, health, error handling, CI | Secure API shell and shared schemas | Frozen stack |
-| B. OMMR and search | HTTP client, OMMR adapter, result mapping, Redis references | Title search and accepted recording resolution | Mock OMMR fixtures; OMMR access gate for live tests |
+| B. Metadata providers and search | ytmusicapi client, Apple catalogue adapter, identity matcher, result mapping, Redis references | Title search and validated YouTube Music candidate | Mock provider fixtures; live provider access gate |
 | C. Job queue and extraction | RQ, Redis jobs, yt-dlp, FFmpeg, process isolation | Validated MP3 extraction jobs | A and B contracts |
 | D. Storage and operations | Local/R2 storage, signed files, TTL cleanup, deployment | Temporary artifact lifecycle | C job output contract |
 | E. Sync In It integration | Room-service client, job polling, file import, regression tests | End-to-end title-to-room flow | Stable API and staging service |
@@ -53,7 +53,7 @@ For a small team, combine workstreams instead of creating more services. Keep on
 ## 4. Dependency and parallel work
 
 - A establishes application scaffolding and shared schemas first.
-- B can build the OMMR adapter against fixtures while A builds the API shell.
+- B can build provider adapters and matching against fixtures while A builds the API shell.
 - C can implement the extractor wrapper and local-media tests while B implements resolution, but it must not invent a substitute identity result.
 - D can define the storage interface and local adapter while C defines the artifact metadata contract.
 - E can create a mock Tune Fetcher client and update Sync In It orchestration after API schemas stabilize.
@@ -77,18 +77,18 @@ Do not let two contributors edit the same API contract, Redis key namespace or s
 | API-08 | Docker API/worker entrypoints | Both processes start from the same image |
 | API-09 | CI pipeline | Ruff, pytest, scanning and image build pass |
 
-### Workstream B — OMMR and search
+### Workstream B — Metadata providers and search
 
 | ID | Deliverable | Acceptance |
 |---|---|---|
-| OMMR-01 | HTTPX client | Explicit timeout and error mapping |
-| OMMR-02 | Search response adapter | Current OMMR search fixture maps to the documented response |
-| OMMR-03 | Redis result reference store | Opaque numeric reference expires and cannot be reused |
-| OMMR-04 | Resolve adapter | Artist/title and optional album inputs are passed correctly |
-| OMMR-05 | Accepted YouTube link gate | No link or unaccepted identity cannot create a job |
-| OMMR-06 | Contract test suite | Matched, no-match, partial and failure responses pass |
+| META-01 | YouTube Music adapter | Public song search through ytmusicapi |
+| META-02 | Apple catalogue adapter | iTunes Search request/response validation |
+| META-03 | Identity matcher | Strong/probable thresholds tested with provider fixtures |
+| META-04 | Search response adapter | Provider candidates map to Sync In It's documented response |
+| META-05 | Redis result reference store | Opaque numeric reference expires and cannot be reused |
+| META-06 | Accepted YouTube link gate | No invalid ID or URL can create a job |
 
-Live OMMR integration depends on the discovery gate for code access/licensing and an authorized service endpoint.
+Live provider acceptance depends on network access, provider availability and applicable provider terms.
 
 ### Workstream C — Queue and extraction
 

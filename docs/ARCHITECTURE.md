@@ -12,7 +12,7 @@ The v1 runtime contains:
 - FastAPI application;
 - RQ worker process;
 - Redis;
-- OMMR as an external HTTP dependency;
+- built-in YouTube Music and Apple catalogue adapters;
 - temporary artifact storage behind a storage interface;
 - a dedicated periodic cleanup process that reconciles Redis job metadata with local/R2 objects.
 
@@ -26,7 +26,7 @@ flowchart TD
     UI["Sync In It web / Android / iOS UI"]
     ROOM["Sync In It room service"]
     API["Tune Fetcher API"]
-    OMMR["OMMR HTTP service"]
+    META["YouTube Music + Apple metadata providers"]
     REDIS[("Redis")]
     WORKER["Tune Fetcher RQ worker"]
     YTDLP["yt-dlp"]
@@ -36,7 +36,7 @@ flowchart TD
     USER --> UI
     UI --> ROOM
     ROOM --> API
-    API --> OMMR
+    API --> META
     API --> REDIS
     REDIS --> WORKER
     WORKER --> YTDLP
@@ -55,7 +55,7 @@ The room service is the only component that imports completed audio into a room.
 - Apply request limits and correlation IDs.
 - Call application services.
 - Map application outcomes to stable HTTP responses.
-- Avoid OMMR matching logic, extraction logic and storage internals in route handlers.
+- Avoid provider matching, extraction logic and storage internals in route handlers.
 
 ### 3.2 Application services
 - Orchestrate title search, candidate retrieval and resolution.
@@ -64,13 +64,13 @@ The room service is the only component that imports completed audio into a room.
 - Coordinate Redis references, RQ jobs and storage.
 - Return typed application results.
 
-### 3.3 OMMR adapter
-- Encapsulate OMMR base URL, timeouts and request construction.
-- Call only documented OMMR endpoints.
-- Normalize the subset of OMMR data required by Tune Fetcher.
-- Preserve provider identifiers as strings.
-- Distinguish a valid no-match from HTTP failure or partial upstream failure.
-- Never invent an accepted YouTube link.
+### 3.3 Metadata provider adapters
+- Search public YouTube Music song results through the `ytmusicapi` client.
+- Query Apple's iTunes Search API for catalogue corroboration.
+- Normalize provider-owned titles, artists, albums, durations and artwork.
+- Compare title, artist and duration fields using bounded deterministic thresholds.
+- Preserve provider identifiers as strings and create the YouTube Music URL from its validated video ID.
+- Distinguish a valid no-match from provider failure or partial provider failure.
 
 ### 3.4 Worker/extractor layer
 - Load a validated job payload.
@@ -103,20 +103,20 @@ sequenceDiagram
     participant UI as Sync In It UI
     participant ROOM as Room service
     participant API as Tune Fetcher API
-    participant OMMR as OMMR
+    participant META as Metadata providers
     participant REDIS as Redis
 
     UI->>ROOM: Search title
     ROOM->>API: GET /api/search?q=...
-    API->>OMMR: GET /v1/search
-    OMMR-->>API: Candidate records
+    API->>META: YouTube Music search + Apple catalogue cross-check
+    META-->>API: Candidate records and identity status
     API->>REDIS: Store minimal candidate references with TTL
     API-->>ROOM: Normalized candidate list
     ROOM-->>UI: Render results
     UI->>ROOM: Select result reference
 ```
 
-Search results must be bounded. Tune Fetcher stores an opaque result reference and the minimal OMMR candidate context needed for a later resolution. Do not treat a user-facing numeric reference as a provider ID.
+Search results must be bounded. Tune Fetcher stores an opaque result reference and the minimal provider candidate context needed for download validation. Do not treat a user-facing numeric reference as a provider ID.
 
 ### 4.2 Resolve and create download job
 
@@ -124,15 +124,14 @@ Search results must be bounded. Tune Fetcher stores an opaque result reference a
 sequenceDiagram
     participant CLIENT as Sync In It room service
     participant API as Tune Fetcher API
-    participant OMMR as OMMR
+    participant META as Metadata providers
     participant REDIS as Redis
     participant WORKER as RQ worker
     participant STORAGE as Artifact storage
 
     CLIENT->>API: POST /v1/downloads {result_id, format}
     API->>REDIS: Load candidate reference
-    API->>OMMR: GET /v1/resolve?artist=...&title=...
-    OMMR-->>API: Unified recording and accepted platform links
+    API->>API: Validate stored candidate identity status and YouTube Music URL
     API->>REDIS: Enqueue job
     API-->>CLIENT: 202 {job_id, status=queued}
     REDIS-->>WORKER: Job available
@@ -157,11 +156,11 @@ The room service waits for the job to complete, retrieves the file, enforces its
 | Component | Owns | Must not own |
 |---|---|---|
 | Tune Fetcher API | Search orchestration, resolution, job API, auth | Rooms, user sessions, speaker playback |
-| OMMR | Music catalogue metadata and identity matching | Audio extraction or audio hosting |
+| Music metadata providers | Source catalogue records | Audio extraction or audio hosting |
 | RQ worker | Long-running extraction and conversion | HTTP request serving or room state |
 | Redis | Queue state and TTL-based transient data | Permanent business records |
 | Artifact storage | Temporary processed audio | Permanent music library |
-| Sync In It | UI, room authorization, shared queue and synchronized playback | OMMR matching implementation or yt-dlp runtime |
+| Sync In It | UI, room authorization, shared queue and synchronized playback | Metadata matching implementation or yt-dlp runtime |
 
 ## 6. Data model (transient)
 
@@ -187,7 +186,7 @@ Redis is not a permanent audit database. Job and reference data expire. The arti
 
 - API routes call application services only.
 - Application services depend on adapter interfaces, not direct provider-specific HTTP calls.
-- OMMR adapter returns normalized domain objects and does not call yt-dlp.
+- Metadata provider adapters return normalized domain objects and do not call yt-dlp.
 - Worker code receives a validated job contract and does not accept arbitrary source URLs.
 - Storage implementation is hidden behind a storage interface.
 - Sync In It never accesses Tune Fetcher's Redis or object-store credentials.
@@ -195,7 +194,7 @@ Redis is not a permanent audit database. Job and reference data expire. The arti
 
 ## 8. Failure isolation
 
-- OMMR outage must not crash the API process.
+- Provider outages must not crash the API process.
 - Redis outage makes search-reference/job creation unavailable and must be reported as not ready.
 - Worker failure must update the job to a terminal failed state after bounded retries.
 - Artifact upload failure must not mark a job completed.
@@ -214,4 +213,4 @@ Redis is not a permanent audit database. Job and reference data expire. The arti
 
 ## 10. Explicit non-goals
 
-Kubernetes, PostgreSQL, a microservice per provider, event sourcing, a custom ranking system, a Tune Fetcher frontend and permanent audio hosting are not part of v1.
+Kubernetes, PostgreSQL, a microservice per provider, event sourcing, Google Search, uploader verification, audio fingerprinting, a complex learned ranking system, a Tune Fetcher frontend and permanent audio hosting are not part of v1.

@@ -5,28 +5,29 @@ from urllib.parse import parse_qs, urlparse
 from app.schemas.music import ArtistSummary, ResolvedRecording
 
 VIDEO_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{11}$")
-ACCEPTED_IDENTITY_STATUSES = {"verified", "strong", "probable"}
+ACCEPTED_IDENTITY_STATUSES = {"strong", "probable"}
 
 
 class RecordingNotMatched(Exception):
-    """OMMR found no accepted canonical recording."""
+    """The selected search result is incomplete or cannot be resolved."""
 
 
 class RecordingIdentityRejected(Exception):
-    """OMMR identity status is not acceptable for this workflow."""
+    """The candidate does not have an acceptable identity status."""
 
 
 class RecordingIdentityNeedsConfirmation(Exception):
-    """OMMR returned a probable match that requires explicit confirmation."""
+    """The candidate has only a probable cross-provider match."""
 
 
 class YouTubeMusicLinkUnavailable(Exception):
-    """OMMR did not return a valid accepted YouTube Music link."""
+    """The selected result does not contain a valid YouTube Music song link."""
 
 
-def _artist_summaries(value: Any) -> list[ArtistSummary]:
+def _artists(value: Any) -> list[ArtistSummary]:
     if not isinstance(value, list):
         return []
+
     artists: list[ArtistSummary] = []
     for item in value:
         if not isinstance(item, dict):
@@ -43,20 +44,14 @@ def _artist_summaries(value: Any) -> list[ArtistSummary]:
     return artists
 
 
-def _validated_ytmusic_link(platform: Any) -> tuple[str, str]:
-    if not isinstance(platform, dict):
-        raise YouTubeMusicLinkUnavailable
-
-    video_id = platform.get("id")
-    raw_url = platform.get("url")
-    id_type = platform.get("id_type")
+def _validated_ytmusic_link(candidate: dict[str, Any]) -> tuple[str, str]:
+    video_id = candidate.get("video_id")
+    raw_url = candidate.get("ytmusic_url")
     if (
         not isinstance(video_id, str)
         or not VIDEO_ID_PATTERN.fullmatch(video_id)
-        or id_type != "video_id"
+        or not isinstance(raw_url, str)
     ):
-        raise YouTubeMusicLinkUnavailable
-    if not isinstance(raw_url, str):
         raise YouTubeMusicLinkUnavailable
 
     try:
@@ -84,81 +79,52 @@ def _validated_ytmusic_link(platform: Any) -> tuple[str, str]:
     return video_id, raw_url
 
 
-def normalize_resolution(payload: dict[str, Any]) -> ResolvedRecording:
-    track = payload.get("track")
-    if track is None or not isinstance(track, dict):
-        raise RecordingNotMatched
-
-    identity_status = track.get("identity_status")
+def normalize_resolution(candidate: dict[str, Any]) -> ResolvedRecording:
+    identity_status = candidate.get("identity_status")
     if not isinstance(identity_status, str) or identity_status not in ACCEPTED_IDENTITY_STATUSES:
         raise RecordingIdentityRejected
 
-    extensions = track.get("extensions")
-    platform_links = extensions.get("platform_links") if isinstance(extensions, dict) else None
-    platforms = platform_links.get("platforms") if isinstance(platform_links, dict) else None
-    video_id, ytmusic_url = _validated_ytmusic_link(
-        platforms.get("ytmusic") if isinstance(platforms, dict) else None
-    )
-
-    youtube_url: str | None = None
-    youtube = platforms.get("youtube") if isinstance(platforms, dict) else None
-    if isinstance(youtube, dict):
-        candidate = youtube.get("url")
-        expected = f"https://www.youtube.com/watch?v={video_id}"
-        if candidate == expected:
-            youtube_url = expected
-
-    album = track.get("album")
-    album_title = album.get("title") if isinstance(album, dict) else None
-    duration = track.get("duration_ms")
-    isrc = track.get("isrc")
-    canonical_id = track.get("canonical_id")
-    title = track.get("title")
-
+    title = candidate.get("title")
     if not isinstance(title, str) or not title.strip():
         raise RecordingNotMatched
 
+    artists = _artists(candidate.get("artists"))
+    if not artists:
+        raise RecordingNotMatched
+
+    video_id, ytmusic_url = _validated_ytmusic_link(candidate)
+    canonical_id = candidate.get("canonical_id")
+    duration = candidate.get("duration_ms")
+    album = candidate.get("album")
+    source_ids = candidate.get("source_ids")
+    isrc = source_ids.get("isrc") if isinstance(source_ids, dict) else None
+
     return ResolvedRecording(
-        canonical_id=canonical_id if isinstance(canonical_id, str) else "",
+        canonical_id=(
+            canonical_id
+            if isinstance(canonical_id, str) and canonical_id
+            else f"tf_track_{video_id}"
+        ),
         identity_status=identity_status,
         title=title.strip(),
-        artists=_artist_summaries(track.get("artists")),
-        album=album_title if isinstance(album_title, str) and album_title else None,
+        artists=artists,
+        album=album if isinstance(album, str) and album else None,
         duration_ms=duration if isinstance(duration, int) and duration > 0 else None,
         isrc=isrc if isinstance(isrc, str) and isrc else None,
         video_id=video_id,
         ytmusic_url=ytmusic_url,
-        youtube_url=youtube_url,
+        youtube_url=None,
         requires_confirmation=identity_status == "probable",
     )
 
 
 class MusicResolver:
-    def __init__(self, ommr_client: Any, sources: str) -> None:
-        self._ommr = ommr_client
-        self._sources = sources
-
     async def resolve_candidate(
         self,
         candidate: dict[str, Any],
         confirm_probable: bool = False,
     ) -> ResolvedRecording:
-        artist = candidate.get("artist")
-        title = candidate.get("title")
-        album = candidate.get("album")
-
-        if not isinstance(artist, str) or not artist.strip():
-            raise RecordingNotMatched("The selected result has no artist metadata.")
-        if not isinstance(title, str) or not title.strip():
-            raise RecordingNotMatched("The selected result has no title metadata.")
-
-        payload = await self._ommr.resolve(
-            artist=artist,
-            title=title,
-            album=album if isinstance(album, str) else None,
-            sources=self._sources,
-        )
-        resolved = normalize_resolution(payload)
+        resolved = normalize_resolution(candidate)
         if resolved.requires_confirmation:
             if not confirm_probable:
                 raise RecordingIdentityNeedsConfirmation

@@ -6,9 +6,9 @@ This register separates unresolved external requirements from frozen engineering
 
 | ID | Question / prerequisite | Why it matters | Owner | Required before |
 |---|---|---|---|---|
-| DISC-001 | What licence or written permission covers OMMR source use? | Current OMMR repository has no root code licence. | Project owner / OMMR maintainer | Self-hosting, forking, vendoring or redistribution |
-| DISC-002 | Where will the authorized OMMR HTTP instance run? | Tune Fetcher needs an OMMR base URL; no official hosted endpoint is assumed. | Project owner | Live provider integration |
-| DISC-003 | Are Apple Music and YouTube Music provider paths available from the selected OMMR deployment and region? | OMMR provider access is upstream-dependent and can change. | Backend owner | Live search acceptance |
+| DISC-001 | Is OMMR source copied or deployed? | Closed: Tune Fetcher does not copy, vendor or self-host OMMR source. | Project owner | No longer a deployment prerequisite |
+| DISC-002 | Is a hosted OMMR endpoint required? | Closed: the built-in resolver removes the OMMR endpoint dependency. | Project owner | No longer a deployment prerequisite |
+| DISC-003 | Are YouTube Music and Apple catalogue APIs reachable from Render Singapore? | Provider availability is upstream-dependent and can change. | Backend owner | Live search acceptance |
 | DISC-004 | What content categories and rights basis are allowed for audio extraction? | Public availability does not grant download or redistribution rights. | Product owner | Production extraction |
 | DISC-005 | Which hosting plan will run API and worker continuously enough for the required job duration? | Serverless/short-lived request hosting is not suitable for a long-running worker. | Project owner | Production deployment |
 | DISC-006 | Is Cloudflare R2 the final production artifact store, and what account/bucket/retention settings apply? | Storage credentials, region/endpoint and lifecycle policy are deployment-specific. | Operations owner | Production artifact storage |
@@ -20,23 +20,23 @@ This register separates unresolved external requirements from frozen engineering
 ## Confirmed technical constraints
 
 - Tune Fetcher v1 is an independent API.
-- OMMR is an external metadata/identity dependency.
+- YouTube Music and Apple are external metadata providers called by Tune Fetcher's in-process resolver.
 - Search sources for v1 are Apple Music and YouTube Music.
 - No Google Search, uploader-authenticity check or custom ranker is planned.
 - Audio extraction is asynchronous through RQ/Redis.
 - Sync In It owns the queue and playback protocol.
 - SQL database and permanent audio library are not needed in v1.
 
-## OMMR licensing note
+## OMMR source reuse boundary
 
-The current OMMR README explicitly says that the checkout has no root code LICENSE file and that the earlier MIT badge did not establish a licence grant. This is an access/reuse prerequisite, not a reason to invent a replacement identity engine.
+The current OMMR repository metadata has no licence grant and its current README says there is no root code LICENSE file. Tune Fetcher therefore does not copy, vendor, fork or redistribute OMMR source. The replacement resolver is an independent implementation.
 
 Until DISC-001 and DISC-002 are resolved:
-- implement the OMMR adapter interface;
+- implement independent YouTube Music and Apple provider adapters;
 - use synthetic response fixtures;
 - test error/no-match/matched payloads;
 - do not copy upstream OMMR code;
-- do not claim live OMMR integration is verified.
+- do not claim live provider integration is verified.
 
 ## Closure rules
 

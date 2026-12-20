@@ -10,10 +10,12 @@
 | Primary application language | Python 3.12 | API orchestration and worker code |
 | API framework | FastAPI | Async HTTP API and OpenAPI generation |
 | Request/response models | Pydantic v2 | Validation and serialization |
-| HTTP client | HTTPX | OMMR and internal service calls |
+| HTTP client | HTTPX | Apple catalogue and internal service calls |
+| HTTP session | Requests | YouTube Music provider calls with explicit timeouts |
 | Python package manager | uv | Reproducible dependency resolution |
 | Dependency manifest | pyproject.toml + uv.lock | Direct dependencies and exact lock |
-| Metadata resolver | OMMR HTTP API | Music search and recording identity |
+| Metadata resolver | In-process provider adapters | YouTube Music search plus Apple catalogue cross-checking |
+| YouTube Music client | ytmusicapi (MIT) | Public YouTube Music song search without account authentication |
 | Audio extraction | yt-dlp | Extract audio from accepted source URLs |
 | JavaScript runtime | Node.js LTS | yt-dlp JavaScript challenge support |
 | Audio processing | FFmpeg + FFprobe | Conversion and output inspection |
@@ -37,7 +39,7 @@ One codebase produces two runtime commands:
 
 The API and worker are separate containers in production. They share configuration and application modules but not process memory. They communicate through Redis and object storage.
 
-A third-party OMMR instance is called over HTTP. OMMR's Go server is not embedded in the Python application.
+The resolver runs in the Tune Fetcher Python process. It calls the public YouTube Music web interface through the unofficial `ytmusicapi` client and Apple's iTunes Search endpoint through HTTPX. No separate metadata server is required. Google does not support or endorse `ytmusicapi`; changes to YouTube Music can break the adapter, so provider outages must fail explicitly rather than fabricate results.
 
 ## 3. Python application standards
 
@@ -48,7 +50,7 @@ A third-party OMMR instance is called over HTTP. OMMR's Go server is not embedde
 - Use async HTTP routes for network-bound work.
 - Do not run yt-dlp or FFmpeg inside an API request handler.
 - Use subprocess argument arrays, never shell-interpolated command strings.
-- Keep provider-specific parsing inside the OMMR adapter.
+- Keep provider-specific parsing inside the YouTube Music and Apple metadata adapters.
 - Keep Redis and storage access behind small adapters.
 - Do not add a generic repository abstraction for transient Redis keys.
 
@@ -94,8 +96,8 @@ Redis is not a permanent system of record. Configure key TTLs. Do not store perm
 | Kafka / RabbitMQ | Not used | Unnecessary broker complexity |
 | Kubernetes | Not used | One API + worker deployment is sufficient |
 | Next.js / React frontend | Not included | Sync In It owns the UI |
-| Separate Go wrapper for OMMR | Not included | OMMR already exposes HTTP |
-| Custom ranking / fingerprint engine | Not included | OMMR owns identity matching |
+| Embedded OMMR Go source | Not included | The upstream repository has no current root code licence; Tune Fetcher uses an independent resolver |
+| Audio fingerprinting / uploader verification | Not included | Outside the agreed search scope |
 
 ## 8. Dependency policy
 

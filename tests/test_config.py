@@ -56,3 +56,14 @@ def test_s3_storage_rejects_non_https_endpoint():
 def test_artifact_prefix_rejects_unsafe_paths(prefix):
     with pytest.raises(ValidationError):
         Settings(app_env="test", redis_url=None, r2_artifact_prefix=prefix)
+
+
+def test_music_search_requires_youtube_music_provider():
+    with pytest.raises(ValidationError, match="must include ytmusic"):
+        Settings(app_env="test", redis_url=None, music_search_sources="applemusic")
+
+
+def test_music_search_country_is_normalized_to_uppercase():
+    settings = Settings(app_env="test", redis_url=None, music_search_country="in")
+
+    assert settings.music_search_country == "IN"

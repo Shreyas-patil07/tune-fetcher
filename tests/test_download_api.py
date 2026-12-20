@@ -63,12 +63,10 @@ def test_create_download_resolves_before_enqueueing(client, application):
     assert body["status"] == "queued"
     assert body["status_url"] == f"/v1/downloads/{body['job_id']}"
     assert body["job_id"] in application.state.download_queue.jobs
-    assert application.state.ommr_client.resolve_calls[-1] == {
-        "artist": "Artist Name",
-        "title": "Alfaaz",
-        "album": "Example Album",
-        "sources": "applemusic,ytmusic",
-    }
+    recording = application.state.download_queue.jobs[body["job_id"]]
+    assert recording["title"] == "Alfaaz"
+    assert recording["video_id"] == "abcdefghijk"
+    assert recording["identity_status"] == "strong"
 
 
 def test_download_requires_service_authentication(client):
@@ -99,7 +97,10 @@ def test_download_rejects_expired_search_result(client):
 
 def test_probable_identity_requires_confirmation(client, application):
     result_id = create_result(client)
-    application.state.ommr_client.resolve_payload["track"]["identity_status"] = "probable"
+    reference_key = f"tune-fetcher:search-result:{result_id}"
+    candidate = json.loads(application.state.redis.values[reference_key])
+    candidate["identity_status"] = "probable"
+    application.state.redis.values[reference_key] = json.dumps(candidate)
 
     rejected = create_download(client, result_id)
     accepted = create_download(client, result_id, confirm_probable=True)

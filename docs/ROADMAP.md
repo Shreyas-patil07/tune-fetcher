@@ -1,29 +1,29 @@
 # Delivery Roadmap
 
 **Baseline:** Tune Fetcher v1  
-**Status:** Phases 1–3 are merged to `main`. Phase 4 storage and cleanup implementation is on `feat/phase-4-r2-artifacts`; CI and live R2 acceptance are pending. Live authorized extraction against OMMR remains an external acceptance gate.
+**Status:** Phases 1–4 provide the API, worker and storage baseline. The built-in metadata resolver is being implemented on `feat/builtin-metadata-resolver`; its provider acceptance and CI gates are pending.
 
 ## Delivery principles
 
 - Keep the frozen architecture and API contract as the baseline.
-- Develop against mock OMMR responses while the OMMR access/licensing gate is open.
+- Develop against mock provider responses and keep live provider acceptance separate from unit tests.
 - Do not let one unresolved external dependency block unrelated scaffolding and test work.
 - Every phase ends with demonstrable acceptance criteria.
 - Do not integrate production Sync In It traffic until staging end-to-end tests pass.
 
-## Phase 0 — Project and dependency readiness
+## Phase 0 — Provider and usage readiness
 
 **Goal:** establish lawful and reproducible access to external dependencies.
 
 | ID | Work package | Deliverable | Exit criteria |
 |---|---|---|---|
-| DEP-01 | OMMR access decision | documented licensed/authorized OMMR deployment route | No assumed right to copy or run unlicensed OMMR source |
-| DEP-02 | OMMR API contract | fixtures and adapter contract based on current docs | Search, resolve, no-match and accepted platform links represented |
+| DEP-01 | Metadata provider access | documented YouTube Music/Apple provider contract and usage review | No assumed right to bypass provider restrictions |
+| DEP-02 | Resolver contract | fixtures for provider records and local identity states | Search, probable, strong, no-match and malformed records represented |
 | DEP-03 | Authorized-use policy | written source/content scope | Production use restricted to approved content |
 | DEP-04 | Infrastructure choice | staging Redis, API/worker compute and storage plan | API and worker can run as separate services |
 | DEP-05 | Integration credential | secret provisioning and rotation notes | Sync In It server can authenticate without exposing secrets to clients |
 
-Mock adapter development may proceed before DEP-01 is complete.
+Provider adapter development may proceed using fixtures; live requests require network/provider acceptance.
 
 ## Phase 1 — Backend foundation
 
@@ -43,22 +43,22 @@ Mock adapter development may proceed before DEP-01 is complete.
 
 **Exit:** API starts locally, health routes work, protected route tests pass, Docker image builds and the CI workflow passes. The scaffold exists; this exit gate remains open until CI evidence is available.
 
-## Phase 2 — OMMR search and recording resolution
+## Phase 2 — Built-in metadata search and recording matching
 
 **Goal:** make title search and identity resolution work.
 
-**Current progress:** Phase 2 is merged to `main`. OMMR HTTP search/resolve, protected /api/search, Sync In It-compatible mapping, Redis-backed references, identity policy and strict accepted YouTube Music URL validation are implemented. CI passed.
+**Current progress:** The original remote OMMR adapter is being replaced by an in-process resolver on `feat/builtin-metadata-resolver`. It searches YouTube Music and cross-checks Apple's catalogue, then stores provider IDs and identity status in Redis references. CI and live provider acceptance are pending.
 
 | ID | Work package | Deliverable | Acceptance criteria |
 |---|---|---|---|
-| OMMR-01 | OMMR HTTP client | timeout-aware HTTPX adapter | Does not leak raw provider errors |
-| OMMR-02 | Search service | GET /api/search | Returns normalized candidates in Sync In It-compatible shape |
-| OMMR-03 | Search references | Redis-backed opaque IDs and TTL | ID cannot be used after expiry |
-| OMMR-04 | Resolution service | OMMR /v1/resolve integration | Selected artist/title resolves using configured sources |
-| OMMR-05 | YouTube link gate | accepted platform-link extraction | No extraction job without an accepted link |
-| OMMR-06 | Contract suite | OMMR fixtures | No-match, partial provider, malformed and link-missing cases pass |
+| META-01 | YouTube Music adapter | ytmusicapi public song search | Bounded song results and valid video IDs |
+| META-02 | Apple catalogue adapter | HTTPX iTunes Search client | Provider failure degrades candidates to probable |
+| META-03 | Identity matcher | title/artist/duration comparison | Strong/probable states are deterministic and tested |
+| META-04 | Search API | GET /api/search | Returns normalized candidates in Sync In It-compatible shape |
+| META-05 | Redis result references | Opaque numeric IDs and TTL | Candidate cannot be used after expiry |
+| META-06 | URL/identity gate | Validate stored YouTube Music URL and ID | No extraction job without a valid candidate |
 
-**Exit:** title search, result selection and identity resolution work against mock OMMR and an authorized staging instance when available. Mock-contract coverage is implemented; live OMMR verification remains blocked by the external access/licensing prerequisite in DISC-001 and DISC-002.
+**Exit:** title search, result selection and local identity matching pass provider-fixture tests, then succeed against live provider APIs from the deployed environment.
 
 ## Phase 3 — Queue and worker extraction pipeline
 
@@ -71,7 +71,7 @@ Mock adapter development may proceed before DEP-01 is complete.
 | JOB-01 | RQ integration | enqueue and worker bootstrap | API never runs extraction inline |
 | JOB-02 | Job state model | queued/running/completed/failed/cancelled | State transitions are covered by tests |
 | JOB-03 | Idempotency | safe create retry behavior | Duplicate request does not create uncontrolled duplicate jobs |
-| EXT-01 | yt-dlp adapter | constrained extraction invocation | Only validated OMMR link is accepted |
+| EXT-01 | yt-dlp adapter | constrained extraction invocation | Only a validated YouTube Music URL from the stored candidate is accepted |
 | EXT-02 | FFmpeg conversion | MP3 output | Valid output is generated for authorized test input |
 | EXT-03 | FFprobe inspection | output metadata check | Invalid, empty or wrong-format output is rejected |
 | EXT-04 | Process lifecycle | timeout, cancellation and cleanup | Child processes and temp files are cleaned |
@@ -115,7 +115,7 @@ Mock adapter development may proceed before DEP-01 is complete.
 **Goal:** verify the service under production-like constraints.
 
 - Deploy separate API and worker services.
-- Configure Redis, R2, OMMR access and secrets.
+- Configure Redis, R2, provider search settings and service secrets.
 - Set resource, duration, size, rate and queue limits.
 - Verify authentication, SSRF protections and process isolation.
 - Enable structured logs and basic operational metrics.
@@ -130,7 +130,7 @@ Mock adapter development may proceed before DEP-01 is complete.
     Foundation ----------------------+
              |                       |
              v                       |
-    OMMR search + resolution          |
+    Built-in provider search + matching          |
              |                       |
              v                       |
     Queue + worker + extraction       |

@@ -12,84 +12,43 @@ from app.services.music_resolver import (
 )
 
 
-def resolve_payload(identity_status="strong", ytmusic_url=None):
-    ytmusic_url = ytmusic_url or "https://music.youtube.com/watch?v=abcdefghijk"
+def candidate(identity_status="strong", ytmusic_url=None):
     return {
-        "track": {
-            "canonical_id": "ommr_track_example",
-            "identity_status": identity_status,
-            "title": "Alfaaz",
-            "artists": [{"name": "Artist Name", "role": "main"}],
-            "album": {"title": "Example Album"},
-            "duration_ms": 210000,
-            "ids": {"ytmusic": "abcdefghijk"},
-            "extensions": {
-                "platform_links": {
-                    "platforms": {
-                        "ytmusic": {
-                            "id": "abcdefghijk",
-                            "id_type": "video_id",
-                            "url": ytmusic_url,
-                        },
-                        "youtube": {
-                            "id": "abcdefghijk",
-                            "id_type": "video_id",
-                            "url": "https://www.youtube.com/watch?v=abcdefghijk",
-                        },
-                    }
-                }
-            },
-        }
+        "canonical_id": "tf_track_abcdefghijk",
+        "identity_status": identity_status,
+        "title": "Alfaaz",
+        "artists": [{"name": "Artist Name", "role": "main"}],
+        "album": "Example Album",
+        "duration_ms": 210000,
+        "source_ids": {"ytmusic": "abcdefghijk", "applemusic": "12345"},
+        "video_id": "abcdefghijk",
+        "ytmusic_url": ytmusic_url or "https://music.youtube.com/watch?v=abcdefghijk",
     }
 
 
-class FakeResolverClient:
-    def __init__(self, payload):
-        self.payload = payload
-        self.calls = []
-
-    async def resolve(self, **kwargs):
-        self.calls.append(kwargs)
-        return self.payload
-
-
 def test_resolution_returns_accepted_ytmusic_link():
-    resolved = normalize_resolution(resolve_payload())
+    resolved = normalize_resolution(candidate())
 
     assert resolved.identity_status == "strong"
     assert resolved.video_id == "abcdefghijk"
     assert resolved.ytmusic_url == "https://music.youtube.com/watch?v=abcdefghijk"
-    assert resolved.youtube_url == "https://www.youtube.com/watch?v=abcdefghijk"
+    assert resolved.youtube_url is None
     assert resolved.requires_confirmation is False
 
 
 def test_probable_match_requires_explicit_confirmation():
-    client = FakeResolverClient(resolve_payload(identity_status="probable"))
-    resolver = MusicResolver(client, "applemusic,ytmusic")
-    candidate = {"artist": "Artist Name", "title": "Alfaaz", "album": "Example Album"}
+    resolver = MusicResolver()
 
     with pytest.raises(RecordingIdentityNeedsConfirmation):
-        asyncio.run(resolver.resolve_candidate(candidate))
-
-    assert client.calls == [
-        {
-            "artist": "Artist Name",
-            "title": "Alfaaz",
-            "album": "Example Album",
-            "sources": "applemusic,ytmusic",
-        }
-    ]
+        asyncio.run(resolver.resolve_candidate(candidate(identity_status="probable")))
 
 
 def test_probable_match_is_returned_after_confirmation():
-    resolver = MusicResolver(
-        FakeResolverClient(resolve_payload(identity_status="probable")),
-        "applemusic,ytmusic",
-    )
+    resolver = MusicResolver()
 
     result = asyncio.run(
         resolver.resolve_candidate(
-            {"artist": "Artist Name", "title": "Alfaaz"},
+            candidate(identity_status="probable"),
             confirm_probable=True,
         )
     )
@@ -100,12 +59,14 @@ def test_probable_match_is_returned_after_confirmation():
 
 def test_weak_identity_is_rejected():
     with pytest.raises(RecordingIdentityRejected):
-        normalize_resolution(resolve_payload(identity_status="weak"))
+        normalize_resolution(candidate(identity_status="weak"))
 
 
-def test_unresolved_track_is_a_no_match():
+def test_missing_artist_or_title_is_a_no_match():
+    value = candidate()
+    value["artists"] = []
     with pytest.raises(RecordingNotMatched):
-        normalize_resolution({"track": None})
+        normalize_resolution(value)
 
 
 @pytest.mark.parametrize(
@@ -126,12 +87,12 @@ def test_unresolved_track_is_a_no_match():
 )
 def test_noncanonical_ytmusic_urls_are_rejected(url):
     with pytest.raises(YouTubeMusicLinkUnavailable):
-        normalize_resolution(resolve_payload(ytmusic_url=url))
+        normalize_resolution(candidate(ytmusic_url=url))
 
 
 def test_missing_ytmusic_link_is_rejected():
-    payload = resolve_payload()
-    del payload["track"]["extensions"]["platform_links"]["platforms"]["ytmusic"]
+    value = candidate()
+    value["ytmusic_url"] = None
 
     with pytest.raises(YouTubeMusicLinkUnavailable):
-        normalize_resolution(payload)
+        normalize_resolution(value)

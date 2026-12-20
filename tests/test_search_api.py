@@ -1,6 +1,6 @@
 import json
 
-from app.services.ommr_client import OMMRUnavailable
+from app.services.metadata_resolver import MetadataUnavailable
 from app.services.search_service import SearchReferenceStore
 
 AUTH = {"Authorization": "Bearer test-service-token-for-local-tests"}
@@ -27,16 +27,17 @@ def test_search_returns_syncinit_compatible_items_and_stores_reference(client, a
     candidate = json.loads(application.state.redis.values[key])
     assert candidate["title"] == "Alfaaz"
     assert candidate["artist"] == "Artist Name"
+    assert candidate["video_id"] == "abcdefghijk"
+    assert candidate["identity_status"] == "strong"
     assert application.state.redis.expiries[key] == 900
 
 
-def test_search_calls_ommr_with_configured_sources(client, application):
+def test_search_calls_builtin_resolver_with_pagination(client, application):
     response = client.get("/api/search?q=Alfaaz&offset=20&limit=10", headers=AUTH)
 
     assert response.status_code == 200
-    assert application.state.ommr_client.search_calls[-1] == {
+    assert application.state.metadata_resolver.search_calls[-1] == {
         "query": "Alfaaz",
-        "sources": "applemusic,ytmusic",
         "page": 3,
         "limit": 10,
     }
@@ -57,7 +58,7 @@ def test_search_requires_service_authentication(client):
 
 
 def test_search_returns_empty_items_for_no_matches(client, application):
-    application.state.ommr_client.search_payload = {
+    application.state.metadata_resolver.search_payload = {
         "query": "No Such Song",
         "results": [],
         "total": 0,
@@ -70,8 +71,8 @@ def test_search_returns_empty_items_for_no_matches(client, application):
     assert response.json()["total"] == 0
 
 
-def test_search_skips_malformed_results_without_artist(client, application):
-    application.state.ommr_client.search_payload = {
+def test_search_skips_malformed_results_without_provider_identity(client, application):
+    application.state.metadata_resolver.search_payload = {
         "query": "Alfaaz",
         "results": [
             {"title": "Unattributed candidate", "artists": []},
@@ -80,6 +81,10 @@ def test_search_skips_malformed_results_without_artist(client, application):
                 "artists": [{"name": "Artist Name"}],
                 "album": "",
                 "images": [{"url": "http://invalid-image.example/image.jpg"}],
+                "video_id": "abcdefghijk",
+                "ytmusic_url": "https://music.youtube.com/watch?v=abcdefghijk",
+                "identity_status": "probable",
+                "available_on": ["ytmusic"],
             },
         ],
         "total": 2,
@@ -93,16 +98,16 @@ def test_search_skips_malformed_results_without_artist(client, application):
     assert "image" not in items[0]
 
 
-def test_search_maps_ommr_outage_to_gateway_error(client, application):
+def test_search_maps_provider_outage_to_gateway_error(client, application):
     async def fail_search(**kwargs):
-        raise OMMRUnavailable("internal upstream details must not leak")
+        raise MetadataUnavailable("internal provider details must not leak")
 
-    application.state.ommr_client.search = fail_search
+    application.state.metadata_resolver.search = fail_search
     response = client.get("/api/search?q=Alfaaz", headers=AUTH)
 
     assert response.status_code == 502
-    assert response.json()["error"]["code"] == "ommr_unavailable"
-    assert "internal upstream details" not in response.text
+    assert response.json()["error"]["code"] == "metadata_unavailable"
+    assert "internal provider details" not in response.text
 
 
 def test_search_fails_when_redis_cannot_store_results(client, application):

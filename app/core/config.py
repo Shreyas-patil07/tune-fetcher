@@ -20,9 +20,9 @@ class Settings(BaseSettings):
     redis_url: str | None = "redis://localhost:6379/0"
     syncinit_service_token: SecretStr | None = None
 
-    ommr_base_url: AnyHttpUrl | None = None
-    ommr_timeout_seconds: PositiveInt = 12
-    ommr_search_sources: str = "applemusic,ytmusic"
+    music_search_sources: str = "applemusic,ytmusic"
+    music_search_country: str = "IN"
+    music_search_timeout_seconds: PositiveInt = 12
 
     search_result_ttl_seconds: PositiveInt = 900
     job_metadata_ttl_seconds: PositiveInt = 7200
@@ -48,15 +48,25 @@ class Settings(BaseSettings):
     media_process_termination_grace_seconds: PositiveInt = 5
     yt_dlp_socket_timeout_seconds: PositiveInt = 20
 
-    @field_validator("ommr_search_sources")
+    @field_validator("music_search_sources")
     @classmethod
-    def validate_ommr_sources(cls, value: str) -> str:
-        sources = [source.strip() for source in value.split(",") if source.strip()]
+    def validate_music_search_sources(cls, value: str) -> str:
+        sources = [source.strip().lower() for source in value.split(",") if source.strip()]
         if not sources or len(set(sources)) != len(sources):
-            raise ValueError("OMMR_SEARCH_SOURCES must be a unique comma-separated source list.")
-        if not set(sources).issubset({"applemusic", "ytmusic"}):
-            raise ValueError("Phase 2 supports only applemusic and ytmusic search sources.")
+            raise ValueError("MUSIC_SEARCH_SOURCES must be a unique comma-separated source list.")
+        if not set(sources).issubset({"applemusic", "ytmusic"}) or "ytmusic" not in sources:
+            raise ValueError(
+                "MUSIC_SEARCH_SOURCES must include ytmusic and may include applemusic."
+            )
         return ",".join(sources)
+
+    @field_validator("music_search_country")
+    @classmethod
+    def validate_music_search_country(cls, value: str) -> str:
+        country = value.strip().upper()
+        if len(country) != 2 or not country.isalpha() or not country.isascii():
+            raise ValueError("MUSIC_SEARCH_COUNTRY must be a two-letter country code.")
+        return country
 
     @field_validator("r2_artifact_prefix")
     @classmethod
@@ -97,7 +107,7 @@ class Settings(BaseSettings):
                     "R2_ENDPOINT_URL, R2_BUCKET, R2_ACCESS_KEY_ID and "
                     "R2_SECRET_ACCESS_KEY are required when STORAGE_BACKEND=s3."
                 )
-            if self.r2_endpoint_url.scheme != "https":
+            if not self.r2_endpoint_url or self.r2_endpoint_url.scheme != "https":
                 raise ValueError("R2_ENDPOINT_URL must use HTTPS.")
             if not self.r2_bucket or not self.r2_bucket.strip():
                 raise ValueError("R2_BUCKET must not be empty.")

@@ -14,7 +14,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.services.artifact_storage import create_artifact_storage
 from app.services.download_queue import RQDownloadQueue
-from app.services.ommr_client import OMMRClient
+from app.services.metadata_resolver import MusicMetadataResolver
 
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,80}$")
 
@@ -23,7 +23,7 @@ def create_app(
     settings: Settings | None = None,
     *,
     redis_client=None,
-    ommr_client=None,
+    metadata_resolver=None,
     download_queue=None,
     artifact_storage=None,
 ) -> FastAPI:
@@ -34,6 +34,14 @@ def create_app(
         redis_client = application.state.redis
         created_client = False
         created_queue = False
+
+        if application.state.metadata_resolver is None:
+            application.state.metadata_resolver = MusicMetadataResolver(
+                sources=config.music_search_sources,
+                country=config.music_search_country,
+                timeout_seconds=config.music_search_timeout_seconds,
+            )
+            application.state.owns_metadata_resolver = True
 
         if redis_client is None and config.redis_url:
             redis_client = Redis.from_url(config.redis_url, decode_responses=True)
@@ -55,9 +63,9 @@ def create_app(
                 application.state.download_queue.close()
             if created_client and redis_client is not None:
                 await redis_client.aclose()
-            client = application.state.ommr_client
-            if application.state.owns_ommr_client and client is not None:
-                await client.aclose()
+            resolver = application.state.metadata_resolver
+            if application.state.owns_metadata_resolver and resolver is not None:
+                await resolver.aclose()
             storage = application.state.artifact_storage
             if application.state.owns_artifact_storage:
                 close = getattr(storage, "close", None)
@@ -73,11 +81,8 @@ def create_app(
     application.state.settings = config
     application.state.redis = redis_client
     application.state.download_queue = download_queue
-    application.state.ommr_client = ommr_client or OMMRClient(
-        base_url=str(config.ommr_base_url) if config.ommr_base_url else None,
-        timeout_seconds=config.ommr_timeout_seconds,
-    )
-    application.state.owns_ommr_client = ommr_client is None
+    application.state.metadata_resolver = metadata_resolver
+    application.state.owns_metadata_resolver = metadata_resolver is None
     application.state.artifact_storage = artifact_storage or create_artifact_storage(config)
     application.state.owns_artifact_storage = artifact_storage is None
 

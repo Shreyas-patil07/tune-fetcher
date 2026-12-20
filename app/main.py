@@ -1,4 +1,3 @@
-import logging
 import re
 import uuid
 from contextlib import asynccontextmanager
@@ -13,7 +12,6 @@ from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,80}$")
-logger = logging.getLogger("tune_fetcher")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

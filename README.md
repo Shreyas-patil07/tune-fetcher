@@ -4,7 +4,7 @@ A standalone, API-first music discovery and authorized audio retrieval service f
 
 **Product tagline:** Search. Match. Extract.  
 **Architecture baseline:** Frozen v1  
-**Implementation status:** Phase 1 and Phase 2 are merged to `main`. Phase 3 download-job and local extraction pipeline is implemented on `feat/phase-3-download-pipeline`; automated verification is pending.
+**Implementation status:** Phases 1–3 are merged to `main`. Phase 4 storage adapters, private R2 delivery and expiry cleanup are implemented on `feat/phase-4-r2-artifacts`; CI and live R2 acceptance are pending.
 
 ## Product direction
 
@@ -22,7 +22,7 @@ Tune Fetcher verifies **song identity**, not uploader authenticity. It does not 
 - **Audio processing:** yt-dlp, FFmpeg and FFprobe.
 - **JavaScript runtime for yt-dlp:** Node.js LTS, pinned in the container image.
 - **Background processing:** RQ workers backed by Redis.
-- **Temporary artifacts:** Local filesystem in development; S3-compatible object storage (Cloudflare R2 target) in production.
+- **Temporary artifacts:** Local filesystem in development; private Cloudflare R2 through its S3-compatible API in production.
 - **Packaging:** Docker and Docker Compose.
 - **Quality:** Pytest, Ruff and GitHub Actions.
 - **Database:** No SQL database in v1. Redis holds short-lived search references and job state; object storage holds expiring audio artifacts.
@@ -38,10 +38,12 @@ The current implementation contains:
 - Redis-backed job state, Idempotency-Key handling, RQ enqueue/cancel operations and job polling.
 - A separate RQ worker that revalidates the OMMR YouTube Music link, runs yt-dlp, converts to MP3 with FFmpeg and inspects output with FFprobe.
 - Bounded queue depth, input/output size, media duration and process runtime.
-- Local temporary MP3 streaming through the authenticated file route.
-- Mock-backed tests for API contracts, idempotency, state changes, URL validation and media inspection.
+- A storage interface with atomic local-file storage and a boto3-backed private R2 adapter.
+- Authenticated local streaming or a short-lived signed R2 redirect from the same file route.
+- A dedicated cleanup process for expired artifacts and old unreferenced objects, plus an R2 one-day lifecycle fallback.
+- Mock-backed tests for API contracts, storage adapters, signed redirects, expiry cleanup, idempotency, state changes, URL validation and media inspection.
 
-Phase 3 does not yet prove a live authorized extraction against a real OMMR deployment. R2 storage, production cleanup/lifecycle, Sync In It integration and end-to-end staging acceptance remain later milestones.
+No live authorized extraction against a real OMMR deployment or live R2 upload has been verified. Phase 4 is implemented on its feature branch but needs CI and a controlled R2 acceptance test. Sync In It integration and end-to-end staging acceptance remain later milestones.
 
 ## Local development
 
@@ -53,7 +55,7 @@ Requirements: Python 3.12, uv and Docker Compose.
    Copy-Item .env.example .env
    ```
 
-2. Start API, worker and Redis:
+2. Start API, worker, cleanup process and Redis:
 
    ```bash
    docker compose up --build
@@ -77,7 +79,7 @@ uv run ruff check .
 uv run pytest
 ```
 
-The first `uv lock` generates the dependency lockfile. Commit `uv.lock` after dependency resolution; do not silently update it during unrelated work.
+The first `uv lock` generates the dependency lockfile. Commit `uv.lock` after dependency resolution; do not silently update it during unrelated work. The default local profile uses filesystem storage. For R2, configure the optional `R2_*` values in `.env`, change `STORAGE_BACKEND` to `s3`, and create the private bucket and lifecycle rule using [the operations guide](docs/OPERATIONS.md) and [the lifecycle reference](infra/r2-lifecycle.json).
 
 ## System boundary
 

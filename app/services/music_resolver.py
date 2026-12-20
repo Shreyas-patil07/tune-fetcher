@@ -100,7 +100,11 @@ def normalize_resolution(candidate: dict[str, Any]) -> ResolvedRecording:
     isrc = source_ids.get("isrc") if isinstance(source_ids, dict) else None
 
     return ResolvedRecording(
-        canonical_id=canonical_id if isinstance(canonical_id, str) and canonical_id else f"tf_track_{video_id}",
+        canonical_id=(
+            canonical_id
+            if isinstance(canonical_id, str) and canonical_id
+            else f"tf_track_{video_id}"
+        ),
         identity_status=identity_status,
         title=title.strip(),
         artists=artists,

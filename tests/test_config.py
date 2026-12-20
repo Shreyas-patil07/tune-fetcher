@@ -52,7 +52,7 @@ def test_s3_storage_rejects_non_https_endpoint():
         )
 
 
-@pytest.mark.parametrize("prefix", ["../outside", r"artifacts\private, "/absolute"])
+@pytest.mark.parametrize("prefix", ["../outside", r"artifacts\private", "/absolute"])
 def test_artifact_prefix_rejects_unsafe_paths(prefix):
     with pytest.raises(ValidationError):
         Settings(app_env="test", redis_url=None, r2_artifact_prefix=prefix)

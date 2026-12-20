@@ -87,9 +87,7 @@ class FakeOMMR:
         self.resolve_calls = []
 
     async def search(self, query: str, sources: str, page: int, limit: int):
-        self.search_calls.append(
-            {"query": query, "sources": sources, "page": page, "limit": limit}
-        )
+        self.search_calls.append({"query": query, "sources": sources, "page": page, "limit": limit})
         return self.search_payload
 
     async def resolve(self, artist: str, title: str, album: str | None, sources: str):

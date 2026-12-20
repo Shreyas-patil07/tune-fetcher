@@ -5,7 +5,6 @@ import math
 import re
 import uuid
 from datetime import UTC, datetime
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi import Path as APIPath

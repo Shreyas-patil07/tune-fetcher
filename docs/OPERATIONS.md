@@ -8,16 +8,16 @@ Production deploys these independent services:
 
 | Service | Runtime | Role |
 |---|---|---|
-| Tune Fetcher API | Docker container, Python 3.12 | HTTP API and OMMR orchestration |
+| Tune Fetcher API | Docker container, Python 3.12 | HTTP API and built-in metadata orchestration |
 | Tune Fetcher worker | Same image, separate process | RQ jobs, yt-dlp, FFmpeg and artifact upload |
 | Artifact cleanup | Same image, one dedicated process | Expired and orphaned artifact cleanup |
 | Redis | Managed Redis or protected private instance | RQ queue and transient state |
 | Artifact storage | Private Cloudflare R2 bucket | Temporary completed audio |
-| OMMR | Authorized external Go HTTP service | Search and identity matching |
+| Metadata providers | YouTube Music and Apple iTunes Search | Song discovery and catalogue cross-checking |
 
 The API, worker and cleanup process must use the same compatible application image and configuration schema. Run exactly one cleanup instance; do not scale it horizontally without a distributed lock.
 
-No provider API or OMMR credential is placed in the frontend. API and worker communicate using Redis and storage credentials.
+No provider credential is placed in the frontend. API and worker communicate using Redis and storage credentials.
 
 ## 2. Render free-tier demo profile
 
@@ -48,7 +48,7 @@ The free plan is not suitable for dependable long-running extraction or producti
 - Provide a strong `SYNCINIT_SERVICE_TOKEN` secret during initial Blueprint setup.
 - Set the exact same secret as `TUNE_FETCHER_SERVICE_TOKEN` on the Sync In It Render room service.
 - Set `TUNE_FETCHER_URL` on Sync In It to the Tune Fetcher API's HTTPS origin.
-- Set `OMMR_BASE_URL` only when an authorized OMMR endpoint is available.
+- Set `MUSIC_SEARCH_SOURCES=applemusic,ytmusic` and `MUSIC_SEARCH_COUNTRY=IN` for the built-in resolver.
 - Keep `STORAGE_BACKEND=local`; do not add R2 credentials to this free profile.
 
 The repository that contains this Blueprint is `https://github.com/Shreyas-patil07/tune-fetcher`. Render reads the file from the selected branch during Blueprint creation/sync.
@@ -61,9 +61,9 @@ Expected local topology:
 - one artifact cleanup process;
 - Redis container;
 - local filesystem artifact storage;
-- mock OMMR HTTP server or fixture adapter.
+- mock YouTube Music and Apple provider fixtures.
 
-The current local extraction workflow uses the shared filesystem volume and a mock OMMR fixture or authorized OMMR deployment. Do not run an extraction against content without the rights or permission to download it. The Compose stack supports this workflow from the repository root:
+The current local extraction workflow uses the shared filesystem volume and provider fixtures for tests. Live search uses the built-in YouTube Music and Apple adapters. Do not run an extraction against content without the rights or permission to download it. The Compose stack supports this workflow from the repository root:
 
 1. Copy `.env.example` to `.env`.
 2. Run `docker compose up --build`.
@@ -93,9 +93,9 @@ The implementation must validate settings at startup. Names below are the baseli
 | Variable | Required | Purpose |
 |---|---|---|
 | REDIS_URL | Yes | Redis connection |
-| OMMR_BASE_URL | Yes for live integration | Authorized OMMR HTTP service origin |
-| OMMR_TIMEOUT_SECONDS | No | upstream timeout |
-| OMMR_SEARCH_SOURCES | No | default apple music and ytmusic source list |
+| MUSIC_SEARCH_SOURCES | No | `applemusic,ytmusic`; YouTube Music is required |
+| MUSIC_SEARCH_COUNTRY | No | Two-letter Apple storefront; defaults to `IN` |
+| MUSIC_SEARCH_TIMEOUT_SECONDS | No | Apple catalogue HTTP timeout |
 
 ### Worker limits
 
@@ -137,17 +137,17 @@ Create a dedicated private bucket, for example `tune-fetcher-audio`. Configure a
 
 ## 5. Health and readiness
 
-- /healthz: process liveness only; does not claim OMMR or worker success.
+- /healthz: process liveness only; does not claim provider or worker success.
 - /readyz: checks required local dependencies such as Redis and configured storage access with short timeouts.
-- OMMR provider availability should be reported as a dependency status, not used to claim the whole process is dead.
+- Metadata provider availability should be reported as a dependency status, not used to claim the whole process is dead.
 - Worker health must be monitored separately from API health. A healthy API with no running workers is not a healthy extraction service.
 
-Do not expose Redis URLs, OMMR host internals, bucket names, tokens or stack traces in public health responses.
+Do not expose Redis URLs, provider internals, bucket names, tokens or stack traces in public health responses.
 
 ## 6. Job and artifact lifecycle
 
 1. Search references receive a short TTL.
-2. Download job is created only after OMMR resolution succeeds.
+2. Download job is created only after the selected candidate passes local identity and URL validation.
 3. Worker writes the validated MP3 to a per-job temporary directory.
 4. The storage adapter atomically promotes the file to local storage or uploads it to the private R2 bucket under `${R2_ARTIFACT_PREFIX}${job_id}.mp3`.
 5. Job metadata records the internal object key plus format, content type, size, duration and expiry. The key is not exposed in the API response.
@@ -163,7 +163,7 @@ Structured logs should include:
 - timestamp, severity, service and version;
 - request ID and job ID;
 - route/operation;
-- OMMR request duration and status category;
+- YouTube Music and Apple provider request duration and status category;
 - queue wait and job duration;
 - worker attempt;
 - extraction/conversion result;
@@ -172,7 +172,7 @@ Structured logs should include:
 
 Metrics to add:
 - search request count and latency;
-- OMMR failure/timeout rate;
+- Provider failure/timeout rate;
 - queued/running/completed/failed job counts;
 - queue wait time;
 - extraction and conversion duration;
@@ -213,7 +213,7 @@ After Redis recovery:
 
 | Incident | First response |
 |---|---|
-| OMMR unavailable | Disable/mark search degraded; do not substitute another identity engine |
+| Required metadata provider unavailable | Mark search degraded; do not fabricate results or bypass identity checks |
 | Redis unavailable | Stop new search-reference/download creation; alert operations |
 | Worker backlog | Check worker liveness, job duration and resource saturation |
 | Extraction failures increase | Inspect sanitized yt-dlp version/exit categories and upstream availability |

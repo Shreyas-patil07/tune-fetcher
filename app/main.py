@@ -42,7 +42,7 @@ def create_app(
             application.state.download_queue = RQDownloadQueue(
                 config.redis_url,
                 max_queue_size=config.max_queue_size,
-                job_timeout_seconds=config.media_process_timeout_seconds + 60,
+                job_timeout_seconds=(config.media_process_timeout_seconds * 2) + 60,
             )
             created_queue = True
 

@@ -4,7 +4,7 @@ A standalone, API-first music discovery and authorized audio retrieval service f
 
 **Product tagline:** Search. Match. Extract.  
 **Architecture baseline:** Frozen v1  
-**Implementation status:** Phase 1 foundation and Phase 2 OMMR search/resolution modules implemented on `feat/phase-1-foundation`; CI verification pending.
+**Implementation status:** Phase 1 and Phase 2 are merged to `main`. Phase 3 download-job and local extraction pipeline is implemented on `feat/phase-3-download-pipeline`; automated verification is pending.
 
 ## Product direction
 
@@ -29,18 +29,19 @@ Tune Fetcher verifies **song identity**, not uploader authenticity. It does not 
 
 ## Current implementation
 
-The Phase 2 branch currently contains:
-- FastAPI application factory, validated settings and request ID middleware.
-- Server-to-server bearer-token authentication and standardized errors.
-- Liveness and Redis readiness endpoints.
+The current implementation contains:
+- FastAPI application factory, validated settings, request IDs and bearer-token authentication.
 - OMMR HTTP client for /v1/search and /v1/resolve.
-- Protected GET /api/search with Sync In It-compatible response mapping.
-- Random numeric search-result references stored in Redis with TTL.
-- Recording resolution service with OMMR identity-state handling and strict accepted YouTube Music URL validation.
-- RQ worker bootstrap, Docker/Compose and GitHub Actions CI.
-- Tests for health, authentication, settings, errors, OMMR HTTP contracts, search mapping and resolution/link validation.
+- Protected GET /api/search with Sync In It-compatible results and Redis-backed search references.
+- OMMR identity-state policy and strict YouTube Music link validation.
+- Protected POST /v1/downloads with probable-match confirmation and an explicit authorized-use attestation.
+- Redis-backed job state, Idempotency-Key handling, RQ enqueue/cancel operations and job polling.
+- A separate RQ worker that revalidates the OMMR YouTube Music link, runs yt-dlp, converts to MP3 with FFmpeg and inspects output with FFprobe.
+- Bounded queue depth, input/output size, media duration and process runtime.
+- Local temporary MP3 streaming through the authenticated file route.
+- Mock-backed tests for API contracts, idempotency, state changes, URL validation and media inspection.
 
-The asynchronous download jobs, yt-dlp/FFmpeg execution, artifact storage and Sync In It room-service changes are not implemented yet. The worker currently starts and waits on the audio queue.
+Phase 3 does not yet prove a live authorized extraction against a real OMMR deployment. R2 storage, production cleanup/lifecycle, Sync In It integration and end-to-end staging acceptance remain later milestones.
 
 ## Local development
 

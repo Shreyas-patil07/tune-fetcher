@@ -1,3 +1,6 @@
+from app.services.artifact_storage import ArtifactStorageError
+
+
 def test_liveness_is_independent_of_dependencies(client):
     response = client.get("/healthz")
 
@@ -5,13 +8,13 @@ def test_liveness_is_independent_of_dependencies(client):
     assert response.json() == {"status": "ok", "service": "tune-fetcher"}
 
 
-def test_readiness_reports_redis_ready(client):
+def test_readiness_reports_redis_and_storage_ready(client):
     response = client.get("/readyz")
 
     assert response.status_code == 200
     assert response.json() == {
         "status": "ready",
-        "dependencies": {"redis": "ready"},
+        "dependencies": {"redis": "ready", "artifact_storage": "ready"},
     }
 
 
@@ -22,6 +25,20 @@ def test_readiness_fails_when_redis_is_unavailable(client, application):
 
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "redis_unavailable"
+
+
+def test_readiness_fails_when_storage_is_unavailable(client, application):
+    class UnavailableStorage:
+        def check_ready(self):
+            raise ArtifactStorageError("private diagnostic")
+
+    application.state.artifact_storage = UnavailableStorage()
+
+    response = client.get("/readyz")
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "artifact_storage_unavailable"
+    assert "private diagnostic" not in response.text
 
 
 def test_request_id_is_returned(client):

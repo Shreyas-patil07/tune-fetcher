@@ -87,7 +87,7 @@ Tune Fetcher resolves the selected candidate from the metadata stored in Redis; 
 
 A candidate must contain a valid 11-character YouTube Music video ID and an HTTPS URL on `music.youtube.com` in the `/watch?v=VIDEO_ID` form. The URL is constructed from the provider video ID and checked again before enqueueing. Tune Fetcher does not infer a link from arbitrary user input or a generic YouTube URL.
 
-The resolver does not use Google Search, perform official-uploader verification, or run audio fingerprinting. A `strong` status means the available catalog metadata agrees under the local matching thresholds; it is not proof of rights or official-channel authenticity.
+The resolver does not use Google Search, perform official-uploader verification, or run audio fingerprinting. A `strong` status means the available catalogue title, artist and duration fields agree under the local thresholds; it is not acoustic proof that the same master recording or edition was found, and it is not proof of download rights or official-channel authenticity.
 
 ## 5. Download job API
 

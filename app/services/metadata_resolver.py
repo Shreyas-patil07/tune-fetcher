@@ -4,9 +4,11 @@ import logging
 import re
 import unicodedata
 from difflib import SequenceMatcher
+from functools import partial
 from typing import Any
 
 import httpx
+import requests
 from ytmusicapi import YTMusic
 
 logger = logging.getLogger(__name__)
@@ -182,7 +184,16 @@ class MusicMetadataResolver:
 
         self._sources = configured_sources
         self._country = country
-        self._ytmusic = ytmusic_client if ytmusic_client is not None else YTMusic()
+        self._ytmusic_session: requests.Session | None = None
+        if ytmusic_client is not None:
+            self._ytmusic = ytmusic_client
+        else:
+            self._ytmusic_session = requests.Session()
+            self._ytmusic_session.request = partial(
+                self._ytmusic_session.request,
+                timeout=(5, timeout_seconds),
+            )
+            self._ytmusic = YTMusic(requests_session=self._ytmusic_session)
         self._ytmusic_lock = asyncio.Lock()
         self._owns_http_client = http_client is None
         self._http = http_client or httpx.AsyncClient(
@@ -193,6 +204,8 @@ class MusicMetadataResolver:
     async def aclose(self) -> None:
         if self._owns_http_client:
             await self._http.aclose()
+        if self._ytmusic_session is not None:
+            self._ytmusic_session.close()
 
     async def _search_apple(self, query: str) -> list[dict[str, Any]]:
         if "applemusic" not in self._sources:

@@ -171,7 +171,9 @@ class S3ArtifactStorage:
                 },
             )
         except Exception as exc:
-            raise ArtifactStorageError("The artifact could not be uploaded to object storage.") from exc
+            raise ArtifactStorageError(
+                "The artifact could not be uploaded to object storage."
+            ) from exc
 
     def local_path(self, key: str) -> Path:
         del key
@@ -197,7 +199,11 @@ class S3ArtifactStorage:
             )
         except Exception as exc:
             response = getattr(exc, "response", {})
-            code = str(response.get("Error", {}).get("Code", "")) if isinstance(response, dict) else ""
+            code = (
+                str(response.get("Error", {}).get("Code", ""))
+                if isinstance(response, dict)
+                else ""
+            )
             if code in {"404", "NoSuchKey", "NotFound"}:
                 raise ArtifactNotFound("The artifact is not available.") from exc
             raise ArtifactStorageError("A private artifact URL could not be created.") from exc

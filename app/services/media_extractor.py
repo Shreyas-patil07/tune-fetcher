@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import signal
 import subprocess
@@ -156,6 +157,7 @@ def inspect_mp3(path: Path, *, max_duration_seconds: int, max_output_bytes: int)
         not isinstance(streams, list)
         or "mp3" not in format_names
         or not audio_streams
+        or not math.isfinite(duration)
         or duration <= 0
         or duration > max_duration_seconds
     ):

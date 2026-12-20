@@ -206,7 +206,6 @@ class MusicMetadataResolver:
     async def search(
         self,
         query: str,
-        sources: str,
         page: int,
         limit: int,
     ) -> dict[str, Any]:

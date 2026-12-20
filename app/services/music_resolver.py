@@ -154,6 +154,8 @@ class MusicResolver:
             sources=self._sources,
         )
         resolved = normalize_resolution(payload)
-        if resolved.requires_confirmation and not confirm_probable:
-            raise RecordingIdentityNeedsConfirmation
+        if resolved.requires_confirmation:
+            if not confirm_probable:
+                raise RecordingIdentityNeedsConfirmation
+            return resolved.model_copy(update={"requires_confirmation": False})
         return resolved

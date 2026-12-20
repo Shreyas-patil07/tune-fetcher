@@ -2,8 +2,6 @@ import hashlib
 import json
 from typing import Any
 
-from redis.exceptions import RedisError
-
 
 class DownloadJobStoreError(Exception):
     """Raised when transient job state cannot be read or written."""
@@ -76,7 +74,7 @@ class DownloadJobStore:
             return True, job
         except (IdempotencyConflict, IdempotencyPending, DownloadJobStoreError):
             raise
-        except (RedisError, Exception) as exc:
+        except Exception as exc:
             if mapping_key:
                 try:
                     await self._redis.delete(mapping_key)
@@ -90,7 +88,7 @@ class DownloadJobStore:
             if raw is None:
                 return None
             value = json.loads(raw)
-        except (RedisError, TypeError, json.JSONDecodeError, Exception) as exc:
+        except Exception as exc:
             raise DownloadJobStoreError from exc
         return value if isinstance(value, dict) else None
 

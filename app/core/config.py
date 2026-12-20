@@ -31,6 +31,14 @@ class Settings(BaseSettings):
     storage_backend: Literal["local", "s3"] = "local"
     local_storage_path: str = "./var/artifacts"
 
+    max_queue_size: PositiveInt = 100
+    max_audio_download_bytes: PositiveInt = 100_000_000
+    max_audio_output_bytes: PositiveInt = 100_000_000
+    max_audio_duration_seconds: PositiveInt = 900
+    media_process_timeout_seconds: PositiveInt = 900
+    media_process_termination_grace_seconds: PositiveInt = 5
+    yt_dlp_socket_timeout_seconds: PositiveInt = 20
+
     @field_validator("ommr_search_sources")
     @classmethod
     def validate_ommr_sources(cls, value: str) -> str:
@@ -52,7 +60,12 @@ class Settings(BaseSettings):
             )
 
         if self.storage_backend == "s3":
-            raise ValueError("S3 storage is not configured in the Phase 1 foundation.")
+            raise ValueError("S3 storage is not configured until Phase 4.")
+
+        if self.max_audio_download_bytes < self.max_audio_output_bytes:
+            raise ValueError(
+                "MAX_AUDIO_DOWNLOAD_BYTES must be at least MAX_AUDIO_OUTPUT_BYTES."
+            )
 
         return self
 

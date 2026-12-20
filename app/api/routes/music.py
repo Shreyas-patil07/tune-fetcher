@@ -1,6 +1,7 @@
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+
 from app.core.auth import require_service_token
 from app.schemas.music import AlbumSummary, ArtistSummary, SearchResultItem
 from app.services.ommr_client import (

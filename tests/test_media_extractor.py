@@ -10,7 +10,7 @@ from app.services.media_extractor import (
 )
 
 
-def test_validate_ytmusic_source_accepts_exact_ommr_link():
+def test_validate_ytmusic_source_accepts_canonical_music_link():
     url = "https://music.youtube.com/watch?v=abcdefghijk"
 
     assert validate_ytmusic_source("abcdefghijk", url) == url

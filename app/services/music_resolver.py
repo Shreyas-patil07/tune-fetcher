@@ -49,7 +49,12 @@ def _validated_ytmusic_link(platform: Any) -> tuple[str, str]:
 
     video_id = platform.get("id")
     raw_url = platform.get("url")
-    if not isinstance(video_id, str) or not VIDEO_ID_PATTERN.fullmatch(video_id):
+    id_type = platform.get("id_type")
+    if (
+        not isinstance(video_id, str)
+        or not VIDEO_ID_PATTERN.fullmatch(video_id)
+        or id_type != "video_id"
+    ):
         raise YouTubeMusicLinkUnavailable
     if not isinstance(raw_url, str):
         raise YouTubeMusicLinkUnavailable
@@ -85,7 +90,7 @@ def normalize_resolution(payload: dict[str, Any]) -> ResolvedRecording:
         raise RecordingNotMatched
 
     identity_status = track.get("identity_status")
-    if identity_status not in ACCEPTED_IDENTITY_STATUSES:
+    if not isinstance(identity_status, str) or identity_status not in ACCEPTED_IDENTITY_STATUSES:
         raise RecordingIdentityRejected
 
     extensions = track.get("extensions")

@@ -22,7 +22,7 @@ class RQDownloadQueue:
         max_queue_size: int,
         job_timeout_seconds: int,
     ) -> None:
-        self._connection = Redis.from_url(redis_url, decode_responses=True)
+        self._connection = Redis.from_url(redis_url)
         self._queue = Queue(QUEUE_NAME, connection=self._connection)
         self._max_queue_size = max_queue_size
         self._job_timeout_seconds = job_timeout_seconds

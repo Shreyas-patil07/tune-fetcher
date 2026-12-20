@@ -47,7 +47,7 @@ Keep the existing browser UI search behavior initially.
 
 1. Frontend sends its existing search request to Sync In It room service.
 2. Room service calls Tune Fetcher GET /api/search?q=...
-3. Tune Fetcher calls OMMR /v1/search and maps the results to data.tracks.items.
+3. Tune Fetcher searches YouTube Music, cross-checks Apple catalogue metadata, and maps candidates to data.tracks.items.
 4. Each returned item contains a numeric, temporary Tune Fetcher id.
 5. The selected item id is passed back to the room service.
 
@@ -91,7 +91,8 @@ Sync In It room service configuration will add:
 
 Tune Fetcher configuration will include:
 - SYNCINIT_SERVICE_TOKEN: matching server-side credential.
-- OMMR_BASE_URL: authorized OMMR HTTP service origin.
+- MUSIC_SEARCH_SOURCES: configured built-in providers (`applemusic,ytmusic`).
+- MUSIC_SEARCH_COUNTRY: Apple storefront country code.
 - REDIS_URL: queue and transient state.
 - artifact-storage settings.
 
@@ -101,7 +102,7 @@ Do not expose these values to the browser or commit them to Git.
 
 - Search failure displays a provider-unavailable state; it must not create an empty success response.
 - Expired result reference requires the user to search again.
-- OMMR no-match requires a user-visible no-match state.
+- No accepted catalog match requires a user-visible no-match or confirmation state.
 - Download failure must not add a room track.
 - Sync In It upload/import failure must not mark the Tune Fetcher job as a failed extraction; extraction and room import are separate outcomes.
 - A room closing while extraction is in progress should stop polling and request cancellation where practical.
@@ -109,7 +110,7 @@ Do not expose these values to the browser or commit them to Git.
 
 ## 7. Coordination and release order
 
-1. Implement Tune Fetcher search and mock OMMR contract.
+1. Implement Tune Fetcher search and built-in provider contract fixtures.
 2. Implement job API and worker behind fixtures.
 3. Add a staging Tune Fetcher deployment with service authentication.
 4. Update Sync In It room-service import orchestration.

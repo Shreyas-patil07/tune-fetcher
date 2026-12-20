@@ -1,6 +1,6 @@
 # Operations and Deployment
 
-**Status:** Local API/worker/Redis Compose topology and Phase 3 extraction runtime are implemented. Remote deployment, R2 storage and production cleanup are not configured.
+**Status:** Local API/worker/Redis/cleanup Compose topology and Phase 4 storage code are implemented. Production R2 credentials, bucket lifecycle configuration and live acceptance still require operator setup.
 
 ## 1. Deployment topology
 
@@ -9,12 +9,13 @@ Production deploys these independent services:
 | Service | Runtime | Role |
 |---|---|---|
 | Tune Fetcher API | Docker container, Python 3.12 | HTTP API and OMMR orchestration |
-| Tune Fetcher worker | Same image, separate process | RQ jobs, yt-dlp and FFmpeg |
+| Tune Fetcher worker | Same image, separate process | RQ jobs, yt-dlp, FFmpeg and artifact upload |
+| Artifact cleanup | Same image, one dedicated process | Expired and orphaned artifact cleanup |
 | Redis | Managed Redis or protected private instance | RQ queue and transient state |
 | Artifact storage | Private Cloudflare R2 bucket | Temporary completed audio |
 | OMMR | Authorized external Go HTTP service | Search and identity matching |
 
-The API and worker must use the same compatible application image and configuration schema. They run different commands.
+The API, worker and cleanup process must use the same compatible application image and configuration schema. They run different commands. Run exactly one cleanup instance; do not scale it horizontally without adding a distributed lock.
 
 No provider API or OMMR credential is placed in the frontend. API and worker communicate using Redis and storage credentials.
 
@@ -23,6 +24,7 @@ No provider API or OMMR credential is placed in the frontend. API and worker com
 Expected local topology:
 - FastAPI API container/process;
 - RQ worker process;
+- one artifact cleanup process;
 - Redis container;
 - local filesystem artifact storage;
 - mock OMMR HTTP server or fixture adapter.
@@ -33,7 +35,7 @@ The current local extraction workflow uses the shared filesystem volume and a mo
 2. Run `docker compose up --build`.
 3. Check `GET /healthz` and `GET /readyz` at `http://localhost:8000`.
 
-Compose starts Redis, the API and an RQ worker. The worker now requires Node.js, yt-dlp, FFmpeg and FFprobe and processes only the accepted YouTube Music link carried in the server-created job payload. API and worker share the local artifacts volume. For local Python development, run `uv lock`, `uv sync --frozen`, then `uv run uvicorn app.main:app --reload`. Run `uv run ruff format --check .`, `uv run ruff check .` and `uv run pytest` before pushing.
+Compose starts Redis, the API, an RQ worker and one artifact cleanup process. The worker requires Node.js, yt-dlp, FFmpeg and FFprobe and processes only the accepted YouTube Music link carried in the server-created job payload. API, worker and cleanup share the local artifacts volume in development. For local Python development, run `uv lock`, `uv sync --frozen`, then `uv run uvicorn app.main:app --reload`. Run `uv run ruff format --check .`, `uv run ruff check .` and `uv run pytest` before pushing.
 
 The Docker image installs yt-dlp as a Python dependency, FFmpeg/FFprobe from the Debian package and the Node.js 24 runtime used by yt-dlp. API and worker must use the same image version.
 
@@ -84,14 +86,20 @@ The implementation must validate settings at startup. Names below are the baseli
 
 | Variable | Required in R2 mode | Purpose |
 |---|---|---|
-| STORAGE_BACKEND | Yes | local or s3 |
-| R2_ENDPOINT_URL | Yes | S3-compatible endpoint |
-| R2_BUCKET | Yes | private bucket name |
-| R2_ACCESS_KEY_ID | Yes | secret access key ID |
-| R2_SECRET_ACCESS_KEY | Yes | secret access key |
-| R2_REGION | No | S3-compatible region value |
+| STORAGE_BACKEND | Yes | `local` or `s3`; `s3` selects the Cloudflare R2 adapter |
+| R2_ENDPOINT_URL | Yes | HTTPS S3 API endpoint: `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` |
+| R2_BUCKET | Yes | Dedicated private bucket name |
+| R2_ACCESS_KEY_ID | Yes | R2 S3 API access key ID |
+| R2_SECRET_ACCESS_KEY | Yes | R2 S3 API secret access key |
+| R2_REGION | No | `auto` by default |
+| R2_ARTIFACT_PREFIX | No | Object prefix; defaults to `artifacts/` |
+| ARTIFACT_DOWNLOAD_URL_TTL_SECONDS | No | Maximum signed GET URL lifetime; defaults to 60 seconds and is capped at 900 seconds |
+| ARTIFACT_CLEANUP_INTERVAL_SECONDS | No | Application cleanup interval; defaults to 300 seconds |
+| ARTIFACT_CLEANUP_ORPHAN_GRACE_SECONDS | No | Extra grace before deleting unreferenced objects; defaults to 300 seconds |
 
-The exact bucket lifecycle rules, token rotation and production network policy must be documented during deployment. Use a dedicated least-privilege R2 token.
+The R2 endpoint must use HTTPS. Use a dedicated R2 S3 API token with object read, write, list and delete permissions for this bucket. The API checks object availability and creates presigned GET URLs; the worker uploads objects; the cleanup process lists and deletes expired objects. Never commit R2 credentials.
+
+Create a dedicated private bucket, for example `tune-fetcher-audio`. Configure an R2 lifecycle rule for the `artifacts/` prefix to delete objects after one day as a safety net. Application cleanup applies the more precise configured TTL; Cloudflare's lifecycle deletion is asynchronous and is not a substitute for the application cleaner. The sample [R2 lifecycle configuration](../infra/r2-lifecycle.json) is intended for a dedicated bucket. Applying a lifecycle replace/set operation may replace the bucket's entire lifecycle configuration, so preserve any existing rules.
 
 ## 4. Health and readiness
 
@@ -106,14 +114,14 @@ Do not expose Redis URLs, OMMR host internals, bucket names, tokens or stack tra
 
 1. Search references receive a short TTL.
 2. Download job is created only after OMMR resolution succeeds.
-3. Worker writes to a per-job temporary directory.
-4. Completed artifact is uploaded to private storage.
-5. Job state records artifact key, metadata and expiry.
-6. API returns a short-lived file URL/redirect to an authenticated client.
-7. Object lifecycle policy expires artifacts.
-8. Phase 4 adds scheduled cleanup for orphaned local files, failed uploads and stale Redis metadata. Phase 3 removes each job's working directory on normal completion/failure/cancellation.
+3. Worker writes the validated MP3 to a per-job temporary directory.
+4. The storage adapter atomically promotes the file to local storage or uploads it to the private R2 bucket under `<R2_ARTIFACT_PREFIX>/<job_id>.mp3`.
+5. Job metadata records the internal object key plus format, content type, size, duration and expiry. The key is not exposed in the API response.
+6. The authenticated file route streams local files or returns a 307 redirect to a short-lived presigned R2 GET URL.
+7. The cleanup process scans job metadata and deletes objects when `expires_at` has passed. It also removes old unreferenced objects after the artifact TTL plus the configured orphan grace period.
+8. The bucket's one-day lifecycle rule is a delayed safety net if the application cleanup process is unavailable.
 
-Redis and object storage can expire independently. Cleanup must tolerate already-missing keys and objects.
+Redis job metadata and object storage can expire independently. Cleanup tolerates missing Redis records and already-missing objects. Keep exactly one cleanup process active; monitor its logs and artifact inventory. Do not rely on object lifecycle alone for hour-scale artifact TTLs.
 
 ## 6. Logging and metrics
 
@@ -150,7 +158,7 @@ Never log bearer tokens, cookies, signed URLs, raw private URLs or unsanitized p
 - Run health/readiness checks after deployment.
 - Run one controlled authorized staging extraction.
 - Confirm the worker is consuming the correct Redis queue.
-- Confirm artifact cleanup and signed URL expiry.
+- Confirm the cleanup process is running, expired objects are deleted, and signed URL expiry is shorter than or equal to artifact expiry.
 - Roll back to the previous image if the smoke test fails.
 
 Do not assume a free hosting plan provides persistent disks, always-on workers, long request durations or enough memory for media conversion. Confirm provider limits before selecting a plan.

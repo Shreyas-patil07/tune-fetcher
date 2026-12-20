@@ -4,6 +4,7 @@ import pytest
 from app.services.metadata_resolver import (
     MetadataUnavailable,
     MusicMetadataResolver,
+    _normalized_text,
 )
 
 
@@ -188,3 +189,9 @@ async def test_search_paginates_provider_candidates():
 def test_resolver_requires_youtube_music_as_a_source():
     with pytest.raises(ValueError, match="must include ytmusic"):
         MusicMetadataResolver(sources="applemusic")
+
+
+
+def test_normalized_text_preserves_non_latin_song_titles():
+    assert _normalized_text("दिल से") == "दिल से"
+    assert _normalized_text("दिल से") == _normalized_text("दिल से")

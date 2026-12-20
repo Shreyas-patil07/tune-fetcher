@@ -1,0 +1,58 @@
+name: tune-fetcher
+
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      APP_ENV: development
+      LOG_LEVEL: INFO
+      API_PORT: "8000"
+      REDIS_URL: redis://redis:6379/0
+      SYNCINIT_SERVICE_TOKEN: ${SYNCINIT_SERVICE_TOKEN:-}
+      OMMR_BASE_URL: ${OMMR_BASE_URL:-http://host.docker.internal:8080}
+      LOCAL_STORAGE_PATH: /app/var/artifacts
+    ports:
+      - "8000:8000"
+    volumes:
+      - artifacts:/app/var/artifacts
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "-m", "app.worker"]
+    environment:
+      APP_ENV: development
+      LOG_LEVEL: INFO
+      REDIS_URL: redis://redis:6379/0
+      SYNCINIT_SERVICE_TOKEN: ${SYNCINIT_SERVICE_TOKEN:-}
+      LOCAL_STORAGE_PATH: /app/var/artifacts
+    volumes:
+      - artifacts:/app/var/artifacts
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  redis-data:
+  artifacts:

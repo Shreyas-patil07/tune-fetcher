@@ -1,7 +1,7 @@
 # Delivery Roadmap
 
 **Baseline:** Tune Fetcher v1  
-**Status:** Phases 1 and 2 are merged to `main`. Phase 3 implementation is on `feat/phase-3-download-pipeline`; Phase 3 CI and authorized live extraction acceptance are pending.
+**Status:** Phases 1–3 are merged to `main`. Phase 4 storage and cleanup implementation is on `feat/phase-4-r2-artifacts`; CI and live R2 acceptance are pending. Live authorized extraction against OMMR remains an external acceptance gate.
 
 ## Delivery principles
 
@@ -64,7 +64,7 @@ Mock adapter development may proceed before DEP-01 is complete.
 
 **Goal:** run long operations outside API processes.
 
-**Current progress:** Download-job API, Redis state, idempotency, RQ enqueue/cancellation, yt-dlp/FFmpeg/FFprobe adapter, process timeouts and local artifact streaming are implemented on `feat/phase-3-download-pipeline`. Automated CI and a controlled authorized live extraction remain the exit gates. The API requires `authorized_use: true` as an explicit request attestation.
+**Current progress:** Download-job API, Redis state, idempotency, RQ enqueue/cancellation, yt-dlp/FFmpeg/FFprobe adapter, process timeouts and local artifact streaming are merged to `main`. Automated CI passed; a controlled authorized live extraction remains an external exit gate. The API requires `authorized_use: true` as an explicit request attestation.
 
 | ID | Work package | Deliverable | Acceptance criteria |
 |---|---|---|---|
@@ -82,6 +82,8 @@ Mock adapter development may proceed before DEP-01 is complete.
 ## Phase 4 — Temporary artifact storage
 
 **Goal:** make results retrievable without permanent hosting.
+
+**Current progress:** The filesystem and boto3 S3-compatible adapters, authenticated R2 redirect, short-lived URL policy, cleanup process and one-day R2 lifecycle reference are implemented on `feat/phase-4-r2-artifacts`. CI and a live R2 acceptance test are pending; no production bucket or credentials have been configured.
 
 | ID | Work package | Deliverable | Acceptance criteria |
 |---|---|---|---|

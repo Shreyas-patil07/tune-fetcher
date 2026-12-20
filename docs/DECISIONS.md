@@ -118,3 +118,21 @@ This file is the authoritative record of frozen technical decisions for Tune Fet
 - Sync In It must only send this assertion after applying its own product/policy checks.
 - The API rejects requests that omit the field or set it to false.
 - Production release still requires legal/product review of applicable provider terms and copyright requirements.
+
+
+## ADR-014 — Use a storage adapter and private R2 artifacts
+
+**Status:** Accepted
+
+**Context:** Phase 3 stored completed MP3 files on a shared local volume. Production API and worker instances must not depend on a shared persistent filesystem, and completed audio must remain private and temporary.
+
+**Decision:** Keep a storage protocol between the worker/API and provider-specific storage. Use a local filesystem implementation for development and tests, and boto3 against Cloudflare R2's S3-compatible endpoint for production. Use opaque job IDs under a configured object prefix. The authenticated file route streams local files or redirects to a presigned R2 GET URL whose lifetime cannot exceed the artifact's remaining TTL.
+
+**Expiry model:** An application cleanup process deletes objects at the job's recorded expiry and removes old unreferenced objects after an additional grace period. A one-day R2 bucket lifecycle rule is a delayed safety net, not the primary TTL mechanism. Run a single cleaner process unless distributed locking is introduced.
+
+**Consequences:**
+- The production R2 bucket must remain private; public bucket access and public custom-domain delivery are not enabled.
+- R2 credentials are server-side secrets and must be least-privilege.
+- The API, worker and cleanup process use the same storage configuration.
+- Storage upload failure must not mark a job completed.
+- Live R2 configuration and staging acceptance remain required before production use.

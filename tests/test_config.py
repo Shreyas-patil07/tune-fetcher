@@ -51,6 +51,7 @@ def test_s3_storage_rejects_non_https_endpoint():
             r2_secret_access_key=SecretStr("secret-key"),
         )
 
+
 @pytest.mark.parametrize("prefix", ["../outside", r"artifacts\private", "/absolute"])
 def test_artifact_prefix_rejects_unsafe_paths(prefix):
     with pytest.raises(ValidationError):

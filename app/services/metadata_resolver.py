@@ -120,9 +120,7 @@ def _best_apple_match(
         artist_score = max((_similarity(name, apple_artist) for name in artist_names), default=0.0)
         apple_duration = candidate.get("trackTimeMillis")
         apple_duration = (
-            apple_duration
-            if isinstance(apple_duration, int) and apple_duration > 0
-            else None
+            apple_duration if isinstance(apple_duration, int) and apple_duration > 0 else None
         )
         duration_delta = (
             abs(duration_ms - apple_duration)
@@ -136,9 +134,7 @@ def _best_apple_match(
             continue
 
         duration_score = (
-            max(0.0, 1.0 - duration_delta / 12_000)
-            if duration_delta is not None
-            else 0.5
+            max(0.0, 1.0 - duration_delta / 12_000) if duration_delta is not None else 0.5
         )
         score = (title_score * 0.5) + (artist_score * 0.35) + (duration_score * 0.15)
         if score <= best_score:

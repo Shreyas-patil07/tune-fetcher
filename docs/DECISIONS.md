@@ -22,7 +22,7 @@ This file is the authoritative record of frozen technical decisions for Tune Fet
 
 ## ADR-003 — OMMR is the only music identity engine
 
-**Status:** Frozen  
+**Status:** Superseded by ADR-015  
 **Decision:** OMMR handles candidate search and cross-provider recording identity. Tune Fetcher only adapts its outputs.
 
 **Explicit exclusions:** Google Search, official-channel verification, audio fingerprinting and a separate ranking/matching engine are not part of v1.
@@ -88,7 +88,7 @@ This file is the authoritative record of frozen technical decisions for Tune Fet
 
 ## ADR-011 — OMMR source licensing is an external gate
 
-**Status:** Frozen  
+**Status:** Superseded by ADR-015  
 **Decision:** Treat OMMR as an external HTTP service. Do not copy, vendor, fork or redistribute its source code until a code licence or explicit permission is established.
 
 **Reasoning:** The current OMMR repository README states that it has no root code licence; its former MIT badge did not establish a licence grant.
@@ -98,7 +98,7 @@ This file is the authoritative record of frozen technical decisions for Tune Fet
 
 ## ADR-012 — Use OMMR identity states without a second ranking engine
 
-**Status:** Frozen  
+**Status:** Superseded by ADR-015  
 **Decision:** Tune Fetcher consumes OMMR's `identity_status`; it does not calculate another score. `verified` and `strong` matches may proceed. `probable` requires explicit user/service confirmation before job enqueue. `weak` or missing identity status is rejected.
 
 **Reasoning:** OMMR is the authoritative cross-provider recording identity engine. A small confirmation gate for its probable state is not a separate matching/ranking system.
@@ -136,3 +136,25 @@ This file is the authoritative record of frozen technical decisions for Tune Fet
 - The API, worker and cleanup process use the same storage configuration.
 - Storage upload failure must not mark a job completed.
 - Live R2 configuration and staging acceptance remain required before production use.
+
+
+## ADR-015 — Use an original in-process metadata resolver
+
+**Status:** Accepted; supersedes ADR-003, ADR-011 and ADR-012.
+
+**Context:** The OMMR repository has no effective root code licence in its current GitHub repository metadata or current README. Tune Fetcher cannot copy/vendor that source or depend on an unconfigured remote OMMR endpoint. The product still needs title-first search, Apple/YouTube Music metadata comparison and a validated YouTube Music video ID.
+
+**Decision:** Implement the required subset independently inside Tune Fetcher. Use the MIT-licensed `ytmusicapi` client for public YouTube Music song search and HTTPX against Apple's iTunes Search API for catalogue corroboration. Store the YouTube Music provider ID and the matching evidence in the short-lived Redis candidate reference. Do not include OMMR source code.
+
+**Identity policy:**
+- `strong`: title and artist metadata closely agree across providers and durations differ by no more than five seconds.
+- `probable`: metadata partially agrees, duration evidence is missing, or Apple corroboration is unavailable; explicit confirmation is required before enqueueing.
+- Invalid/incomplete provider IDs or candidate metadata are rejected.
+
+**Explicit exclusions:** Google Search, official-uploader verification, audio fingerprinting and automatic best-result selection remain out of scope.
+
+**Consequences:**
+- `OMMR_BASE_URL` is no longer required or read by Tune Fetcher.
+- Provider calls are external network dependencies; YouTube Music search failure fails the search request, while Apple failure degrades candidates to `probable`.
+- `/api/search` response shape and the asynchronous download API remain compatible with Sync In It.
+- Provider terms, content rights and live provider acceptance remain operational checks; a metadata match is not proof of download permission.

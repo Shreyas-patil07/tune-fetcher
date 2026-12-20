@@ -1,6 +1,6 @@
 # Operations and Deployment
 
-**Status:** Frozen operational design; local Docker Compose scaffold is present; remote deployment is not configured.
+**Status:** Local API/worker/Redis Compose topology and Phase 3 extraction runtime are implemented. Remote deployment, R2 storage and production cleanup are not configured.
 
 ## 1. Deployment topology
 
@@ -27,15 +27,15 @@ Expected local topology:
 - local filesystem artifact storage;
 - mock OMMR HTTP server or fixture adapter.
 
-The current scaffold supports this local workflow from the repository root:
+The current local extraction workflow uses the shared filesystem volume and a mock OMMR fixture or authorized OMMR deployment. Do not run an extraction against content without the rights or permission to download it. The Compose stack supports this workflow from the repository root:
 
 1. Copy `.env.example` to `.env`.
 2. Run `docker compose up --build`.
 3. Check `GET /healthz` and `GET /readyz` at `http://localhost:8000`.
 
-Compose starts Redis, the API and an idle RQ worker. The worker has no extraction job registered in Phase 1. For local Python development, run `uv lock`, `uv sync --frozen`, then `uv run uvicorn app.main:app --reload`. Run `uv run ruff format --check .`, `uv run ruff check .` and `uv run pytest` before pushing.
+Compose starts Redis, the API and an RQ worker. The worker now requires Node.js, yt-dlp, FFmpeg and FFprobe and processes only the accepted YouTube Music link carried in the server-created job payload. API and worker share the local artifacts volume. For local Python development, run `uv lock`, `uv sync --frozen`, then `uv run uvicorn app.main:app --reload`. Run `uv run ruff format --check .`, `uv run ruff check .` and `uv run pytest` before pushing.
 
-The initial Docker image contains the Python API/worker foundation only. yt-dlp, Node.js, FFmpeg and FFprobe are added with the extraction milestone, not in this scaffold.
+The Docker image installs yt-dlp as a Python dependency, FFmpeg/FFprobe from the Debian package and the Node.js 24 runtime used by yt-dlp. API and worker must use the same image version.
 
 ## 3. Environment configuration
 
@@ -65,10 +65,13 @@ The implementation must validate settings at startup. Names below are the baseli
 
 | Variable | Required | Purpose |
 |---|---|---|
-| WORKER_CONCURRENCY | No | maximum concurrent jobs per worker process |
-| JOB_TIMEOUT_SECONDS | No | hard job execution limit |
+| MAX_QUEUE_SIZE | No | maximum number of waiting audio jobs |
+| MEDIA_PROCESS_TIMEOUT_SECONDS | No | timeout for each media subprocess |
+| MEDIA_PROCESS_TERMINATION_GRACE_SECONDS | No | grace period before force-killing a subprocess group |
+| MAX_AUDIO_DOWNLOAD_BYTES | No | maximum downloaded source bytes |
+| MAX_AUDIO_OUTPUT_BYTES | No | maximum generated MP3 bytes |
 | MAX_AUDIO_DURATION_SECONDS | No | maximum permitted output duration |
-| MAX_OUTPUT_BYTES | No | maximum generated artifact size |
+| YTDLP_SOCKET_TIMEOUT_SECONDS | No | network timeout for yt-dlp |
 | SEARCH_RESULT_TTL_SECONDS | No | lifetime of search references |
 | JOB_METADATA_TTL_SECONDS | No | lifetime of job metadata |
 | ARTIFACT_TTL_SECONDS | Yes | artifact retention lifetime |
@@ -108,7 +111,7 @@ Do not expose Redis URLs, OMMR host internals, bucket names, tokens or stack tra
 5. Job state records artifact key, metadata and expiry.
 6. API returns a short-lived file URL/redirect to an authenticated client.
 7. Object lifecycle policy expires artifacts.
-8. Cleanup handles orphaned local files, failed uploads and stale Redis metadata.
+8. Phase 4 adds scheduled cleanup for orphaned local files, failed uploads and stale Redis metadata. Phase 3 removes each job's working directory on normal completion/failure/cancellation.
 
 Redis and object storage can expire independently. Cleanup must tolerate already-missing keys and objects.
 

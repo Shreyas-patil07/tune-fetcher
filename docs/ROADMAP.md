@@ -1,7 +1,7 @@
 # Delivery Roadmap
 
 **Baseline:** Tune Fetcher v1  
-**Status:** Phase 1 foundation scaffolded on `feat/phase-1-foundation`; CI verification pending.
+**Status:** Phases 1 and 2 are merged to `main`. Phase 3 implementation is on `feat/phase-3-download-pipeline`; Phase 3 CI and authorized live extraction acceptance are pending.
 
 ## Delivery principles
 
@@ -29,7 +29,7 @@ Mock adapter development may proceed before DEP-01 is complete.
 
 **Goal:** create a safe and testable API skeleton.
 
-**Current progress:** The Phase 1 foundation has been scaffolded on `feat/phase-1-foundation`: FastAPI app factory, settings, bearer-token dependency, error envelope, request IDs, health/readiness endpoints, RQ worker bootstrap, Docker/Compose and CI workflow. Tests cover health, authentication, settings and validation errors. CI has not yet been verified. The API/worker image does not yet include the media-processing runtime; that is delivered with Phase 3.
+**Current progress:** Phase 1 is merged to `main`. The FastAPI app factory, settings, bearer-token dependency, error envelope, request IDs, health/readiness endpoints, RQ worker bootstrap, Docker/Compose and CI workflow are in place. CI passed on the Phase 1/2 merge sequence.
 
 | ID | Work package | Deliverable | Acceptance criteria |
 |---|---|---|---|
@@ -47,7 +47,7 @@ Mock adapter development may proceed before DEP-01 is complete.
 
 **Goal:** make title search and identity resolution work.
 
-**Current progress:** OMMR HTTP client, configured source selection, protected /api/search, Sync In It-compatible result mapping, random Redis-backed result references, OMMR resolve service, identity-status policy and strict YouTube Music link validation have been implemented on `feat/phase-1-foundation`. Contract and unit tests have been added. CI verification is pending.
+**Current progress:** Phase 2 is merged to `main`. OMMR HTTP search/resolve, protected /api/search, Sync In It-compatible mapping, Redis-backed references, identity policy and strict accepted YouTube Music URL validation are implemented. CI passed.
 
 | ID | Work package | Deliverable | Acceptance criteria |
 |---|---|---|---|
@@ -64,6 +64,8 @@ Mock adapter development may proceed before DEP-01 is complete.
 
 **Goal:** run long operations outside API processes.
 
+**Current progress:** Download-job API, Redis state, idempotency, RQ enqueue/cancellation, yt-dlp/FFmpeg/FFprobe adapter, process timeouts and local artifact streaming are implemented on `feat/phase-3-download-pipeline`. Automated CI and a controlled authorized live extraction remain the exit gates. The API requires `authorized_use: true` as an explicit request attestation.
+
 | ID | Work package | Deliverable | Acceptance criteria |
 |---|---|---|---|
 | JOB-01 | RQ integration | enqueue and worker bootstrap | API never runs extraction inline |
@@ -75,7 +77,7 @@ Mock adapter development may proceed before DEP-01 is complete.
 | EXT-04 | Process lifecycle | timeout, cancellation and cleanup | Child processes and temp files are cleaned |
 | JOB-04 | Status API | job polling contract | Sync In It can observe terminal states |
 
-**Exit:** a controlled authorized test job completes and produces a validated MP3.
+**Exit:** a controlled authorized test job completes and produces a validated MP3. Mock tests are in place; a live authorized extraction has not yet been verified.
 
 ## Phase 4 — Temporary artifact storage
 

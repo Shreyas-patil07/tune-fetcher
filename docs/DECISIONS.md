@@ -104,3 +104,17 @@ This file is the authoritative record of frozen technical decisions for Tune Fet
 **Reasoning:** OMMR is the authoritative cross-provider recording identity engine. A small confirmation gate for its probable state is not a separate matching/ranking system.
 
 **Consequences:** The Phase 3 download API must expose an explicit probable-match confirmation field. The worker must receive only the accepted OMMR `ytmusic` platform link, never an arbitrary URL or inferred link.
+
+
+## ADR-013 — Require an explicit authorized-use attestation for extraction
+
+**Status:** Accepted
+
+**Context:** Tune Fetcher resolves a recording identity and receives an accepted YouTube Music link from OMMR. Neither a public video URL nor a successful identity match establishes that the requester has the rights or permission to download and convert the underlying audio.
+
+**Decision:** The download-job request requires `authorized_use: true`. This is an explicit assertion by the trusted Sync In It server that the requesting user owns or is authorized to download the selected content. Tune Fetcher does not treat the attestation as independent rights verification and does not bypass DRM, access controls, subscription restrictions or platform restrictions.
+
+**Consequences:**
+- Sync In It must only send this assertion after applying its own product/policy checks.
+- The API rejects requests that omit the field or set it to false.
+- Production release still requires legal/product review of applicable provider terms and copyright requirements.

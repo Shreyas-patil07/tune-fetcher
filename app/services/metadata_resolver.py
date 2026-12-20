@@ -192,6 +192,7 @@ class MusicMetadataResolver:
                 "https://itunes.apple.com/search",
                 params={
                     "term": query,
+                    "media": "music",
                     "entity": "song",
                     "country": self._country,
                     "limit": MAX_PROVIDER_RESULTS,

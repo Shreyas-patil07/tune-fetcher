@@ -115,7 +115,7 @@ Do not expose Redis URLs, OMMR host internals, bucket names, tokens or stack tra
 1. Search references receive a short TTL.
 2. Download job is created only after OMMR resolution succeeds.
 3. Worker writes the validated MP3 to a per-job temporary directory.
-4. The storage adapter atomically promotes the file to local storage or uploads it to the private R2 bucket under `<R2_ARTIFACT_PREFIX>/<job_id>.mp3`.
+4. The storage adapter atomically promotes the file to local storage or uploads it to the private R2 bucket under `${R2_ARTIFACT_PREFIX}${job_id}.mp3`.
 5. Job metadata records the internal object key plus format, content type, size, duration and expiry. The key is not exposed in the API response.
 6. The authenticated file route streams local files or returns a 307 redirect to a short-lived presigned R2 GET URL.
 7. The cleanup process scans job metadata and deletes objects when `expires_at` has passed. It also removes old unreferenced objects after the artifact TTL plus the configured orphan grace period.
@@ -152,6 +152,7 @@ Never log bearer tokens, cookies, signed URLs, raw private URLs or unsanitized p
 
 - Build one immutable Docker image.
 - Deploy the API and worker as separate services from the same image.
+- Deploy exactly one cleanup service from the same image and configuration. Its object-list/delete credentials must be available in R2 mode.
 - Keep Redis private and require authentication/TLS where supported.
 - Keep R2 private.
 - Set exact service environment values in deployment settings.

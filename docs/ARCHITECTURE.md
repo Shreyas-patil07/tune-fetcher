@@ -124,7 +124,7 @@ Search results must be bounded. Tune Fetcher stores an opaque result reference a
 sequenceDiagram
     participant CLIENT as Sync In It room service
     participant API as Tune Fetcher API
-    participant OMMR as OMMR
+    participant META as Metadata providers
     participant REDIS as Redis
     participant WORKER as RQ worker
     participant STORAGE as Artifact storage

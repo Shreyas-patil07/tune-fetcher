@@ -83,6 +83,7 @@ async def test_search_cross_checks_youtube_music_with_apple_metadata():
         ("Alfaaz", {"filter": "songs", "limit": 10, "ignore_spelling": True})
     ]
     assert requests[0].url.host == "itunes.apple.com"
+    assert requests[0].url.params["media"] == "music"
     assert requests[0].url.params["entity"] == "song"
     assert requests[0].url.params["country"] == "IN"
     assert payload["total"] == 1

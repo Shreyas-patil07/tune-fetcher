@@ -74,19 +74,28 @@ async def search_music(
     except (OMMRUnavailable, OMMRProtocolError) as exc:
         raise HTTPException(
             status_code=502,
-            detail={"code": "ommr_unavailable", "message": "Music search is temporarily unavailable."},
+            detail={
+                "code": "ommr_unavailable",
+                "message": "Music search is temporarily unavailable.",
+            },
         ) from exc
     except OMMRError as exc:
         raise HTTPException(
             status_code=502,
-            detail={"code": "ommr_request_failed", "message": "Music search could not be completed."},
+            detail={
+                "code": "ommr_request_failed",
+                "message": "Music search could not be completed.",
+            },
         ) from exc
 
     raw_results = payload.get("results")
     if not isinstance(raw_results, list):
         raise HTTPException(
             status_code=502,
-            detail={"code": "ommr_invalid_response", "message": "Music search returned an invalid response."},
+            detail={
+                "code": "ommr_invalid_response",
+                "message": "Music search returned an invalid response.",
+            },
         )
 
     store = SearchReferenceStore(redis, settings.search_result_ttl_seconds)
@@ -105,9 +114,7 @@ async def search_music(
                 "Search results could not be stored. Try again.",
             ) from exc
 
-        artist_items = [
-            ArtistSummary.model_validate(artist) for artist in candidate["artists"]
-        ]
+        artist_items = [ArtistSummary.model_validate(artist) for artist in candidate["artists"]]
         first_artist = artist_items[0]
         duration = candidate["duration_ms"]
         item = SearchResultItem(

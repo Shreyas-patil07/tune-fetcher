@@ -1,6 +1,6 @@
 import json
-import secrets
 import re
+import secrets
 from typing import Any
 from urllib.parse import urlparse
 
@@ -118,6 +118,7 @@ def normalize_search_result(value: Any) -> dict[str, Any] | None:
         or not title.strip()
         or not isinstance(video_id, str)
         or not VIDEO_ID_PATTERN.fullmatch(video_id)
+        or not isinstance(identity_status, str)
         or identity_status not in {"strong", "probable"}
     ):
         return None

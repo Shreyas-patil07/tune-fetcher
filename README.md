@@ -7,7 +7,7 @@ A standalone, API-first music discovery and authorized audio retrieval service f
 
 ## Product direction
 
-Tune Fetcher accepts a song title, searches supported music metadata providers through OMMR, resolves the selected recording identity, obtains the accepted YouTube Music / YouTube link, and processes an authorized audio extraction request. It returns a temporary audio artifact that Sync In It can import into its shared queue.
+Tune Fetcher accepts a song title, searches YouTube Music, cross-checks candidates against Apple's public music catalogue, and produces a selected YouTube Music recording for an authorized audio extraction request. It returns a temporary audio artifact that Sync In It can import into its shared queue.
 
 The user should only need to enter a song name. They should not have to find or paste a YouTube URL.
 
@@ -17,7 +17,7 @@ Tune Fetcher verifies **song identity**, not uploader authenticity. It does not 
 
 - **Service type:** Independent API consumed by Sync In It.
 - **API:** Python 3.12, FastAPI, Pydantic v2 and HTTPX.
-- **Metadata and identity:** OMMR, treated as an external HTTP service.
+- **Metadata and identity:** built-in Python resolver using the MIT-licensed `ytmusicapi` client and Apple's iTunes Search API.
 - **Audio processing:** yt-dlp, FFmpeg and FFprobe.
 - **JavaScript runtime for yt-dlp:** Node.js LTS, pinned in the container image.
 - **Background processing:** RQ workers backed by Redis.
@@ -30,12 +30,12 @@ Tune Fetcher verifies **song identity**, not uploader authenticity. It does not 
 
 The current implementation contains:
 - FastAPI application factory, validated settings, request IDs and bearer-token authentication.
-- OMMR HTTP client for /v1/search and /v1/resolve.
+- Built-in provider adapters for YouTube Music song search and Apple catalogue cross-checking.
 - Protected GET /api/search with Sync In It-compatible results and Redis-backed search references.
-- OMMR identity-state policy and strict YouTube Music link validation.
+- Deterministic cross-provider identity matching with `strong` and `probable` states, plus strict YouTube Music link validation.
 - Protected POST /v1/downloads with probable-match confirmation and an explicit authorized-use attestation.
 - Redis-backed job state, Idempotency-Key handling, RQ enqueue/cancel operations and job polling.
-- An RQ worker that revalidates the OMMR YouTube Music link, runs yt-dlp, converts to MP3 with FFmpeg and inspects output with FFprobe.
+- An RQ worker that revalidates the stored YouTube Music video ID and URL, runs yt-dlp, converts to MP3 with FFmpeg and inspects output with FFprobe.
 - Bounded queue depth, input/output size, media duration and process runtime.
 - A storage interface with atomic local-file storage and a boto3-backed private R2 adapter.
 - Authenticated local streaming or a short-lived signed R2 redirect from the same file route.
@@ -54,8 +54,8 @@ This is a **demo / low-traffic configuration**, not a reliable production deploy
 - Free Key Value has 25 MB RAM and no persistence. A Redis restart loses queued jobs, search references and job state.
 - Local artifact storage is ephemeral. A service restart or redeploy can remove completed audio.
 - Worker execution pauses when the web service sleeps; do not rely on long-running jobs.
-- OMMR must be supplied as an authorized, reachable `OMMR_BASE_URL`. No hosted OMMR URL is assumed or bundled.
-- The OMMR repository currently has no root code licence. Do not copy or self-host its source until the licence or written permission is established.
+- No separate OMMR service or `OMMR_BASE_URL` is required; provider availability remains upstream-dependent.
+- OMMR source code is not included or copied; the resolver is an independent implementation using separately licensed/provider interfaces.
 
 To create the Render Blueprint, connect this repository to Render and create a Blueprint from the root `render.yaml`. The existing Redis instance must remain in the same Render workspace and Singapore region. Supply `SYNCINIT_SERVICE_TOKEN` as a secret during initial Blueprint setup. Set the same value as `TUNE_FETCHER_SERVICE_TOKEN` on the Sync In It room service, and set `TUNE_FETCHER_URL` to the deployed API origin.
 
@@ -99,7 +99,7 @@ The first `uv lock` generates the dependency lockfile. Commit `uv.lock` after de
 
 ## System boundary
 
-Tune Fetcher owns search orchestration, OMMR resolution, download job orchestration, audio extraction, conversion, temporary artifact storage and its public API.
+Tune Fetcher owns provider search orchestration, recording matching, download job orchestration, audio extraction, conversion, temporary artifact storage and its public API.
 
 Sync In It owns its user interface, room membership, host permissions, shared queue, audio distribution to speakers and synchronized playback. Tune Fetcher must not be embedded in or coupled to Sync In It's room/signaling process.
 
@@ -124,11 +124,11 @@ Sync In It owns its user interface, room membership, host permissions, shared qu
 
 1. The documents in this repository are the engineering source of truth for Tune Fetcher v1.
 2. Do not change a frozen decision silently. Record a superseding ADR and update affected contracts.
-3. Do not copy, vendor, fork or redistribute OMMR source code until its code licence or explicit permission is established. Its current repository README reports no root code licence.
-4. Until OMMR access and reuse rights are settled, develop against a mock OMMR adapter and contract fixtures.
+3. Do not vendor OMMR source. The built-in resolver is implemented independently using provider contracts and the separately licensed `ytmusicapi` package.
+4. Keep provider adapters covered by mock fixtures; live provider access must remain a separate acceptance test.
 5. Do not introduce PostgreSQL, Kubernetes, microservices or another queue system without a documented requirement and ADR.
 6. Keep API routes thin. Business orchestration belongs in services; extraction belongs in workers.
-7. Never accept arbitrary user-supplied URLs for extraction. The extractor receives only an accepted YouTube identity link produced by the OMMR resolution flow.
+7. Never accept arbitrary user-supplied URLs for extraction. The extractor receives only a validated YouTube Music URL created from the selected provider video ID.
 8. Only process content the requesting user owns or is authorized to download. Do not bypass DRM, access controls or platform restrictions.
 9. Never store provider credentials, API keys, private cookies, signed URLs or personal data in Git.
 10. Update API docs, tests, roadmap and decision records when a public contract changes.
@@ -137,11 +137,11 @@ Sync In It owns its user interface, room membership, host permissions, shared qu
 
 - [Sync In It](https://github.com/Shreyas-patil07/Sync-in-it)
 - [Sync In It Lite architecture](https://github.com/Shreyas-patil07/Sync-in-it/blob/main/docs/Lite.md)
-- [OMMR](https://github.com/Wilooper/OpenMusicMetadataResolver-OMMR)
+- [ytmusicapi](https://github.com/sigma67/ytmusicapi)
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp)
 - [FFmpeg](https://ffmpeg.org/)
 - [TechnoServe ERP documentation reference](https://github.com/sanchit2957/-technoserve-erp)
 
 ## Readiness note
 
-A successful free-tier deployment proves the API and worker process start. It does not prove live OMMR search, durable queued jobs, persistent audio artifacts or production readiness. OMMR licensing/hosting, service credentials and the authorized-use policy must be resolved before external production traffic is enabled.
+A successful free-tier deployment proves the API and worker process start. It does not prove live provider search, durable queued jobs, persistent audio artifacts or production readiness. Provider terms/availability, service credentials and the authorized-use policy must be validated before external production traffic is enabled.

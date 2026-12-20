@@ -134,12 +134,12 @@ def test_terminal_job_cannot_be_cancelled(client, application):
 
 
 def test_file_route_streams_unexpired_completed_mp3(client, application, tmp_path):
-    from datetime import datetime, timezone
+    from datetime import UTC, datetime
 
     application.state.settings.local_storage_path = str(tmp_path)
     job_id = "a" * 32
     (tmp_path / f"{job_id}.mp3").write_bytes(b"ID3-test-audio")
-    now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     record = {
         "job_id": job_id,
         "status": "completed",

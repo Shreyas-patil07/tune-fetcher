@@ -147,7 +147,7 @@ This file is the authoritative record of frozen technical decisions for Tune Fet
 **Decision:** Implement the required subset independently inside Tune Fetcher. Use the MIT-licensed `ytmusicapi` client for public YouTube Music song search and HTTPX against Apple's iTunes Search API for catalogue corroboration. Store the YouTube Music provider ID and the matching evidence in the short-lived Redis candidate reference. Do not include OMMR source code.
 
 **Identity policy:**
-- `strong`: title and artist metadata closely agree across providers and durations differ by no more than five seconds.
+- `strong`: title and artist metadata closely agree across providers and durations differ by no more than five seconds. This is metadata corroboration, not acoustic proof of the exact master recording or edition.
 - `probable`: metadata partially agrees, duration evidence is missing, or Apple corroboration is unavailable; explicit confirmation is required before enqueueing.
 - Invalid/incomplete provider IDs or candidate metadata are rejected.
 

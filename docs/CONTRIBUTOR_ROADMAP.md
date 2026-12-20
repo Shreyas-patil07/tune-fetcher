@@ -2,7 +2,7 @@
 
 **Project:** Tune Fetcher  
 **Audience:** Backend contributors, integration contributors and project coordinator  
-**Baseline:** Frozen v1 architecture; application code not yet implemented
+**Baseline:** Frozen v1 architecture; Phase 1 foundation scaffolded on `feat/phase-1-foundation`.
 
 This roadmap divides the implementation into workstreams with clear ownership, dependencies, interfaces and acceptance criteria. It is a working plan for parallel development, not permission to change the architecture independently.
 

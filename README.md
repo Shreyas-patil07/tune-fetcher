@@ -55,6 +55,7 @@ This is a **demo / low-traffic configuration**, not a reliable production deploy
 - Local artifact storage is ephemeral. A service restart or redeploy can remove completed audio.
 - Worker execution pauses when the web service sleeps; do not rely on long-running jobs.
 - No separate OMMR service or `OMMR_BASE_URL` is required; provider availability remains upstream-dependent.
+- `ytmusicapi` is an unofficial client that emulates YouTube Music web requests; Google does not endorse it. Provider changes can break search, so live availability must be monitored.
 - OMMR source code is not included or copied; the resolver is an independent implementation using separately licensed/provider interfaces.
 
 To create the Render Blueprint, connect this repository to Render and create a Blueprint from the root `render.yaml`. The existing Redis instance must remain in the same Render workspace and Singapore region. Supply `SYNCINIT_SERVICE_TOKEN` as a secret during initial Blueprint setup. Set the same value as `TUNE_FETCHER_SERVICE_TOKEN` on the Sync In It room service, and set `TUNE_FETCHER_URL` to the deployed API origin.

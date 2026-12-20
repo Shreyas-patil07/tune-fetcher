@@ -93,5 +93,3 @@ def test_cleanup_ignores_malformed_job_records(tmp_path):
     redis.set(f"{DownloadJobStore.JOB_KEY_PREFIX}{'c' * 32}", "{not-json")
 
     assert cleanup_expired_artifacts(redis, storage, settings) == 0
-
-

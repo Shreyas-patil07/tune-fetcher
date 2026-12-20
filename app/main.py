@@ -8,13 +8,20 @@ from redis.asyncio import Redis
 
 from app import __version__
 from app.api.routes.health import router as health_router
+from app.api.routes.music import router as music_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
+from app.services.ommr_client import OMMRClient
 
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,80}$")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    redis_client=None,
+    ommr_client=None,
+) -> FastAPI:
     config = settings or get_settings()
 
     @asynccontextmanager
@@ -32,6 +39,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             if created_client and redis_client is not None:
                 await redis_client.aclose()
+            client = application.state.ommr_client
+            if application.state.owns_ommr_client and client is not None:
+                await client.aclose()
 
     application = FastAPI(
         title="Tune Fetcher API",
@@ -40,7 +50,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     application.state.settings = config
-    application.state.redis = None
+    application.state.redis = redis_client
+    application.state.ommr_client = ommr_client or OMMRClient(
+        base_url=str(config.ommr_base_url) if config.ommr_base_url else None,
+        timeout_seconds=config.ommr_timeout_seconds,
+    )
+    application.state.owns_ommr_client = ommr_client is None
 
     @application.middleware("http")
     async def request_context(request: Request, call_next):
@@ -54,6 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(application)
     application.include_router(health_router)
+    application.include_router(music_router)
 
     return application
 

@@ -1,7 +1,7 @@
 import json
 import logging
 import tempfile
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from redis import Redis
@@ -37,7 +37,7 @@ def _update_job(redis: Redis, job_id: str, ttl: int, **changes) -> dict | None:
     if value is None:
         return None
     value.update(changes)
-    value["updated_at"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    value["updated_at"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     redis.set(_job_key(job_id), json.dumps(value, separators=(",", ":")), ex=ttl)
     return value
 
@@ -52,7 +52,7 @@ def process_download_job(job_id: str, recording: dict) -> None:
         raise RuntimeError("REDIS_URL must be configured before processing download jobs.")
 
     redis = Redis.from_url(settings.redis_url, decode_responses=True)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     try:
         job = _read_job(redis, job_id)
         if not job or job.get("status") != "queued":
@@ -98,7 +98,7 @@ def process_download_job(job_id: str, recording: dict) -> None:
                 artifact_path.unlink()
             output_path.replace(artifact_path)
 
-        completed_at = datetime.now(timezone.utc)
+        completed_at = datetime.now(UTC)
         expires_at = completed_at + timedelta(seconds=settings.artifact_ttl_seconds)
         artifact = {
             "format": "mp3",
@@ -124,7 +124,7 @@ def process_download_job(job_id: str, recording: dict) -> None:
             job_id,
             settings.job_metadata_ttl_seconds,
             status="cancelled",
-            completed_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            completed_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         )
         logger.info("Download job cancelled", extra={"job_id": job_id})
     except MediaExtractionError:
@@ -134,7 +134,7 @@ def process_download_job(job_id: str, recording: dict) -> None:
             job_id,
             settings.job_metadata_ttl_seconds,
             status="failed",
-            completed_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            completed_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             error={"code": "download_failed", "message": "Audio processing failed."},
         )
     except Exception:
@@ -144,7 +144,7 @@ def process_download_job(job_id: str, recording: dict) -> None:
             job_id,
             settings.job_metadata_ttl_seconds,
             status="failed",
-            completed_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            completed_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             error={"code": "download_failed", "message": "Audio processing failed."},
         )
     finally:

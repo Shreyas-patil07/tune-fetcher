@@ -2,7 +2,7 @@
 
 **Project:** Tune Fetcher  
 **Audience:** Backend contributors, integration contributors and project coordinator  
-**Baseline:** Frozen v1 architecture; Phase 1 and Phase 2 merged to `main`; Phase 3 implementation on `feat/phase-3-download-pipeline`.
+**Baseline:** Frozen v1 architecture; Phases 1–3 merged to `main`; Phase 4 storage/cleanup implementation on `feat/phase-4-r2-artifacts`.
 
 This roadmap divides the implementation into workstreams with clear ownership, dependencies, interfaces and acceptance criteria. It is a working plan for parallel development, not permission to change the architecture independently.
 

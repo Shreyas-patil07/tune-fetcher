@@ -7,10 +7,12 @@ from fastapi import FastAPI, Request
 from redis.asyncio import Redis
 
 from app import __version__
+from app.api.routes.downloads import router as downloads_router
 from app.api.routes.health import router as health_router
 from app.api.routes.music import router as music_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
+from app.services.download_queue import RQDownloadQueue
 from app.services.ommr_client import OMMRClient
 
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,80}$")
@@ -21,6 +23,7 @@ def create_app(
     *,
     redis_client=None,
     ommr_client=None,
+    download_queue=None,
 ) -> FastAPI:
     config = settings or get_settings()
 
@@ -28,15 +31,26 @@ def create_app(
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         redis_client = application.state.redis
         created_client = False
+        created_queue = False
 
         if redis_client is None and config.redis_url:
             redis_client = Redis.from_url(config.redis_url, decode_responses=True)
             application.state.redis = redis_client
             created_client = True
 
+        if application.state.download_queue is None and config.redis_url:
+            application.state.download_queue = RQDownloadQueue(
+                config.redis_url,
+                max_queue_size=config.max_queue_size,
+                job_timeout_seconds=config.media_process_timeout_seconds + 60,
+            )
+            created_queue = True
+
         try:
             yield
         finally:
+            if created_queue and application.state.download_queue is not None:
+                application.state.download_queue.close()
             if created_client and redis_client is not None:
                 await redis_client.aclose()
             client = application.state.ommr_client
@@ -51,6 +65,7 @@ def create_app(
     )
     application.state.settings = config
     application.state.redis = redis_client
+    application.state.download_queue = download_queue
     application.state.ommr_client = ommr_client or OMMRClient(
         base_url=str(config.ommr_base_url) if config.ommr_base_url else None,
         timeout_seconds=config.ommr_timeout_seconds,
@@ -70,6 +85,7 @@ def create_app(
     register_exception_handlers(application)
     application.include_router(health_router)
     application.include_router(music_router)
+    application.include_router(downloads_router)
 
     return application
 

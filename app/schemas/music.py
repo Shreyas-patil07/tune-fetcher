@@ -26,14 +26,6 @@ class SearchResultItem(BaseModel):
     image: str | None = None
 
 
-class SearchResultsEnvelope(BaseModel):
-    data: dict
-    query: str
-    offset: int
-    limit: int
-    total: int
-
-
 class ResolvedRecording(BaseModel):
     canonical_id: str
     identity_status: str
@@ -45,3 +37,4 @@ class ResolvedRecording(BaseModel):
     video_id: str
     ytmusic_url: str
     youtube_url: str | None = None
+    requires_confirmation: bool = False

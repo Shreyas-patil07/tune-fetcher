@@ -64,7 +64,7 @@ class Settings(BaseSettings):
         prefix = value.strip("/")
         if (
             not prefix
-            or "\\\\" in prefix
+            or chr(92) in prefix
             or any(part in {"", ".", ".."} for part in prefix.split("/"))
         ):
             raise ValueError("R2_ARTIFACT_PREFIX must be a safe, non-empty object-key prefix.")

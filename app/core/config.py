@@ -61,12 +61,16 @@ class Settings(BaseSettings):
     @field_validator("r2_artifact_prefix")
     @classmethod
     def validate_artifact_prefix(cls, value: str) -> str:
-        prefix = value.strip("/")
+        prefix = value.strip()
         if (
             not prefix
+            or prefix.startswith("/")
             or chr(92) in prefix
-            or any(part in {"", ".", ".."} for part in prefix.split("/"))
+            or any(part in {"", ".", ".."} for part in prefix.rstrip("/").split("/"))
         ):
+            raise ValueError("R2_ARTIFACT_PREFIX must be a safe, non-empty object-key prefix.")
+        prefix = prefix.rstrip("/")
+        if not prefix:
             raise ValueError("R2_ARTIFACT_PREFIX must be a safe, non-empty object-key prefix.")
         return f"{prefix}/"
 

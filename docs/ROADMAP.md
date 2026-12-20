@@ -29,6 +29,8 @@ Mock adapter development may proceed before DEP-01 is complete.
 
 **Goal:** create a safe and testable API skeleton.
 
+**Current progress:** The Phase 1 foundation has been scaffolded on `feat/phase-1-foundation`: FastAPI app factory, settings, bearer-token dependency, error envelope, request IDs, health/readiness endpoints, RQ worker bootstrap, Docker/Compose and CI workflow. Tests cover health, authentication, settings and validation errors. CI has not yet been verified. The API/worker image does not yet include the media-processing runtime; that is delivered with Phase 3.
+
 | ID | Work package | Deliverable | Acceptance criteria |
 |---|---|---|---|
 | FND-01 | Python project | Python 3.12, FastAPI, Pydantic v2, uv.lock | Reproducible local installation |
@@ -39,7 +41,7 @@ Mock adapter development may proceed before DEP-01 is complete.
 | FND-06 | Docker | API and worker entrypoints in one image | API and worker can run independently |
 | FND-07 | CI | Ruff, pytest, dependency and image checks | CI blocks regressions |
 
-**Exit:** API starts locally, health routes work, protected route tests pass, Docker image builds.
+**Exit:** API starts locally, health routes work, protected route tests pass, Docker image builds and the CI workflow passes. The scaffold exists; this exit gate remains open until CI evidence is available.
 
 ## Phase 2 — OMMR search and recording resolution
 

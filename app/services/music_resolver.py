@@ -16,6 +16,10 @@ class RecordingIdentityRejected(Exception):
     """OMMR identity status is not acceptable for this workflow."""
 
 
+class RecordingIdentityNeedsConfirmation(Exception):
+    """OMMR returned a probable match that requires explicit confirmation."""
+
+
 class YouTubeMusicLinkUnavailable(Exception):
     """OMMR did not return a valid accepted YouTube Music link."""
 
@@ -29,7 +33,13 @@ def _artist_summaries(value: Any) -> list[ArtistSummary]:
             continue
         name = item.get("name")
         if isinstance(name, str) and name.strip():
-            artists.append(ArtistSummary(name=name.strip(), role=item.get("role")))
+            role = item.get("role")
+            artists.append(
+                ArtistSummary(
+                    name=name.strip(),
+                    role=role if isinstance(role, str) else None,
+                )
+            )
     return artists
 
 
@@ -44,14 +54,18 @@ def _validated_ytmusic_link(platform: Any) -> tuple[str, str]:
     if not isinstance(raw_url, str):
         raise YouTubeMusicLinkUnavailable
 
-    parsed = urlparse(raw_url)
-    query = parse_qs(parsed.query, strict_parsing=True) if parsed.query else {}
-    query_ids = query.get("v", [])
+    try:
+        parsed = urlparse(raw_url)
+        query = parse_qs(parsed.query, strict_parsing=True) if parsed.query else {}
+        port = parsed.port
+    except ValueError as exc:
+        raise YouTubeMusicLinkUnavailable from exc
 
+    query_ids = query.get("v", [])
     if (
         parsed.scheme != "https"
         or parsed.hostname != "music.youtube.com"
-        or parsed.port is not None
+        or port is not None
         or parsed.username is not None
         or parsed.password is not None
         or parsed.path != "/watch"
@@ -67,9 +81,7 @@ def _validated_ytmusic_link(platform: Any) -> tuple[str, str]:
 
 def normalize_resolution(payload: dict[str, Any]) -> ResolvedRecording:
     track = payload.get("track")
-    if track is None:
-        raise RecordingNotMatched
-    if not isinstance(track, dict):
+    if track is None or not isinstance(track, dict):
         raise RecordingNotMatched
 
     identity_status = track.get("identity_status")
@@ -79,7 +91,6 @@ def normalize_resolution(payload: dict[str, Any]) -> ResolvedRecording:
     extensions = track.get("extensions")
     platform_links = extensions.get("platform_links") if isinstance(extensions, dict) else None
     platforms = platform_links.get("platforms") if isinstance(platform_links, dict) else None
-
     video_id, ytmusic_url = _validated_ytmusic_link(
         platforms.get("ytmusic") if isinstance(platforms, dict) else None
     )
@@ -113,6 +124,7 @@ def normalize_resolution(payload: dict[str, Any]) -> ResolvedRecording:
         video_id=video_id,
         ytmusic_url=ytmusic_url,
         youtube_url=youtube_url,
+        requires_confirmation=identity_status == "probable",
     )
 
 
@@ -121,7 +133,11 @@ class MusicResolver:
         self._ommr = ommr_client
         self._sources = sources
 
-    async def resolve_candidate(self, candidate: dict[str, Any]) -> ResolvedRecording:
+    async def resolve_candidate(
+        self,
+        candidate: dict[str, Any],
+        confirm_probable: bool = False,
+    ) -> ResolvedRecording:
         artist = candidate.get("artist")
         title = candidate.get("title")
         album = candidate.get("album")
@@ -137,4 +153,7 @@ class MusicResolver:
             album=album if isinstance(album, str) else None,
             sources=self._sources,
         )
-        return normalize_resolution(payload)
+        resolved = normalize_resolution(payload)
+        if resolved.requires_confirmation and not confirm_probable:
+            raise RecordingIdentityNeedsConfirmation
+        return resolved

@@ -200,9 +200,7 @@ class S3ArtifactStorage:
         except Exception as exc:
             response = getattr(exc, "response", {})
             code = (
-                str(response.get("Error", {}).get("Code", ""))
-                if isinstance(response, dict)
-                else ""
+                str(response.get("Error", {}).get("Code", "")) if isinstance(response, dict) else ""
             )
             if code in {"404", "NoSuchKey", "NotFound"}:
                 raise ArtifactNotFound("The artifact is not available.") from exc

@@ -54,8 +54,16 @@ def _duration_seconds(value: Any) -> int | None:
 
 def _normalized_text(value: str) -> str:
     value = unicodedata.normalize("NFKC", value).casefold()
-    value = re.sub(r"\([^)]*\b(?:remaster(?:ed)?|radio edit|single version|album version)\b[^)]*\)", " ", value)
-    value = re.sub(r"\[[^]]*\b(?:remaster(?:ed)?|radio edit|single version|album version)\b[^]]*\]", " ", value)
+    value = re.sub(
+        r"\([^)]*\b(?:remaster(?:ed)?|radio edit|single version|album version)\b[^)]*\)",
+        " ",
+        value,
+    )
+    value = re.sub(
+        r"\[[^]]*\b(?:remaster(?:ed)?|radio edit|single version|album version)\b[^]]*\]",
+        " ",
+        value,
+    )
     value = re.sub(r"\b(?:official audio|official video|lyrics?|visuali[sz]er)\b", " ", value)
     value = "".join(character if character.isalnum() else " " for character in value)
     return " ".join(value.split())
@@ -166,13 +174,16 @@ class MusicMetadataResolver:
             not set(configured_sources).issubset({"applemusic", "ytmusic"})
             or "ytmusic" not in configured_sources
         ):
-            raise ValueError("MUSIC_SEARCH_SOURCES must include ytmusic and may include applemusic.")
+            raise ValueError(
+                "MUSIC_SEARCH_SOURCES must include ytmusic and may include applemusic."
+            )
         if not re.fullmatch(r"[A-Z]{2}", country):
             raise ValueError("MUSIC_SEARCH_COUNTRY must be a two-letter uppercase country code.")
 
         self._sources = configured_sources
         self._country = country
         self._ytmusic = ytmusic_client if ytmusic_client is not None else YTMusic()
+        self._ytmusic_lock = asyncio.Lock()
         self._owns_http_client = http_client is None
         self._http = http_client or httpx.AsyncClient(
             timeout=httpx.Timeout(timeout_seconds),
@@ -218,13 +229,14 @@ class MusicMetadataResolver:
     ) -> dict[str, Any]:
         requested = min(page * limit, MAX_PROVIDER_RESULTS)
         try:
-            raw_youtube_results = await asyncio.to_thread(
-                self._ytmusic.search,
-                query,
-                filter="songs",
-                limit=requested,
-                ignore_spelling=True,
-            )
+            async with self._ytmusic_lock:
+                raw_youtube_results = await asyncio.to_thread(
+                    self._ytmusic.search,
+                    query,
+                    filter="songs",
+                    limit=requested,
+                    ignore_spelling=True,
+                )
         except Exception as exc:
             raise MetadataUnavailable("YouTube Music search failed.") from exc
 

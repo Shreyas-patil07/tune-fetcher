@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: tune-fetcher-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    maxShutdownDelaySeconds: 60
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: STORAGE_BACKEND
+        value: local
+      - key: LOCAL_STORAGE_PATH
+        value: /app/var/artifacts
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: tune-fetcher-redis
+          property: connectionString
+      - key: SYNCINIT_SERVICE_TOKEN
+        sync: false

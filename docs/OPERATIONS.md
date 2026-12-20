@@ -1,6 +1,6 @@
 # Operations and Deployment
 
-**Status:** Local API/worker/Redis/cleanup Compose topology and Phase 4 storage code are implemented. Production R2 credentials, bucket lifecycle configuration and live acceptance still require operator setup.
+**Status:** Local API/worker/Redis/cleanup Compose topology and the Render free-tier demo profile are implemented. Production R2 credentials, bucket lifecycle configuration and live acceptance remain operator setup.
 
 ## 1. Deployment topology
 
@@ -15,11 +15,45 @@ Production deploys these independent services:
 | Artifact storage | Private Cloudflare R2 bucket | Temporary completed audio |
 | OMMR | Authorized external Go HTTP service | Search and identity matching |
 
-The API, worker and cleanup process must use the same compatible application image and configuration schema. They run different commands. Run exactly one cleanup instance; do not scale it horizontally without adding a distributed lock.
+The API, worker and cleanup process must use the same compatible application image and configuration schema. Run exactly one cleanup instance; do not scale it horizontally without a distributed lock.
 
 No provider API or OMMR credential is placed in the frontend. API and worker communicate using Redis and storage credentials.
 
-## 2. Local development
+## 2. Render free-tier demo profile
+
+The repository includes a root `render.yaml` for a single free Docker web service. It references the existing `tune-fetcher-redis` Key Value instance in the same Render workspace and Singapore region.
+
+The container starts three supervised child processes:
+- FastAPI API, bound to Render's `PORT`;
+- one RQ worker consuming the `audio` queue;
+- one artifact cleanup process.
+
+The supervisor exits the whole service if any child process exits unexpectedly. On SIGTERM/SIGINT it sends termination signals to all children and waits briefly before force-killing any remaining process. Docker Compose retains its separate API/worker/cleanup commands for local development.
+
+The free profile uses:
+- Render Free Web Service;
+- Render Free Key Value;
+- `STORAGE_BACKEND=local` and `LOCAL_STORAGE_PATH=/app/var/artifacts`;
+- no R2 credentials or persistent disk;
+- one worker process with its default single-job concurrency.
+
+This profile is intentionally best-effort. Render free web services sleep after 15 minutes without inbound traffic and provide 512 MB RAM. Free Key Value offers 25 MB RAM without persistence. Local filesystem artifacts are ephemeral. A Redis restart loses search references, queued jobs and job metadata; a service restart or redeploy can remove MP3 artifacts. Media conversion can exceed the web service memory limit, and long jobs can be interrupted by sleep/redeploy. Use short, authorized test media only.
+
+The free plan is not suitable for dependable long-running extraction or production playback imports. Do not add an uptime ping to evade free-tier sleep; it is not a reliability solution.
+
+### Blueprint prerequisites and service wiring
+
+- Keep the existing `tune-fetcher-redis` Key Value instance in the same workspace and Singapore region.
+- The Blueprint references its `connectionString` using `fromService`; the connection string is not copied into Git.
+- Provide a strong `SYNCINIT_SERVICE_TOKEN` secret during initial Blueprint setup.
+- Set the exact same secret as `TUNE_FETCHER_SERVICE_TOKEN` on the Sync In It Render room service.
+- Set `TUNE_FETCHER_URL` on Sync In It to the Tune Fetcher API's HTTPS origin.
+- Set `OMMR_BASE_URL` only when an authorized OMMR endpoint is available.
+- Keep `STORAGE_BACKEND=local`; do not add R2 credentials to this free profile.
+
+The repository that contains this Blueprint is `https://github.com/Shreyas-patil07/tune-fetcher`. Render reads the file from the selected branch during Blueprint creation/sync.
+
+## 3. Local development
 
 Expected local topology:
 - FastAPI API container/process;
@@ -39,7 +73,7 @@ Compose starts Redis, the API, an RQ worker and one artifact cleanup process. Th
 
 The Docker image installs yt-dlp as a Python dependency, FFmpeg/FFprobe from the Debian package and the Node.js 24 runtime used by yt-dlp. API and worker must use the same image version.
 
-## 3. Environment configuration
+## 4. Environment configuration
 
 The implementation must validate settings at startup. Names below are the baseline names; no real values belong in Git.
 
@@ -101,7 +135,7 @@ The R2 endpoint must use HTTPS. Use a dedicated R2 S3 API token with object read
 
 Create a dedicated private bucket, for example `tune-fetcher-audio`. Configure an R2 lifecycle rule for the `artifacts/` prefix to delete objects after one day as a safety net. Application cleanup applies the more precise configured TTL; Cloudflare's lifecycle deletion is asynchronous and is not a substitute for the application cleaner. The sample [R2 lifecycle configuration](../infra/r2-lifecycle.json) is intended for a dedicated bucket. Applying a lifecycle replace/set operation may replace the bucket's entire lifecycle configuration, so preserve any existing rules.
 
-## 4. Health and readiness
+## 5. Health and readiness
 
 - /healthz: process liveness only; does not claim OMMR or worker success.
 - /readyz: checks required local dependencies such as Redis and configured storage access with short timeouts.
@@ -110,7 +144,7 @@ Create a dedicated private bucket, for example `tune-fetcher-audio`. Configure a
 
 Do not expose Redis URLs, OMMR host internals, bucket names, tokens or stack traces in public health responses.
 
-## 5. Job and artifact lifecycle
+## 6. Job and artifact lifecycle
 
 1. Search references receive a short TTL.
 2. Download job is created only after OMMR resolution succeeds.
@@ -123,7 +157,7 @@ Do not expose Redis URLs, OMMR host internals, bucket names, tokens or stack tra
 
 Redis job metadata and object storage can expire independently. Cleanup tolerates missing Redis records and already-missing objects. Keep exactly one cleanup process active; monitor its logs and artifact inventory. Do not rely on object lifecycle alone for hour-scale artifact TTLs.
 
-## 6. Logging and metrics
+## 7. Logging and metrics
 
 Structured logs should include:
 - timestamp, severity, service and version;
@@ -148,11 +182,12 @@ Metrics to add:
 
 Never log bearer tokens, cookies, signed URLs, raw private URLs or unsanitized process output.
 
-## 7. Deployment and release
+## 8. Deployment and release
 
 - Build one immutable Docker image.
-- Deploy the API and worker as separate services from the same image.
-- Deploy exactly one cleanup service from the same image and configuration. Its object-list/delete credentials must be available in R2 mode.
+- For the normal production profile, deploy API and worker as separate services from the same image.
+- For the Render free demo profile, run API, worker and cleanup under the single-container supervisor instead.
+- Deploy exactly one cleanup process. Its object-list/delete credentials must be available in R2 mode.
 - Keep Redis private and require authentication/TLS where supported.
 - Keep R2 private.
 - Set exact service environment values in deployment settings.
@@ -164,7 +199,7 @@ Never log bearer tokens, cookies, signed URLs, raw private URLs or unsanitized p
 
 Do not assume a free hosting plan provides persistent disks, always-on workers, long request durations or enough memory for media conversion. Confirm provider limits before selecting a plan.
 
-## 8. Backup and recovery
+## 9. Backup and recovery
 
 No SQL database exists in v1. Redis data is transient and can be discarded if references/jobs expire; active jobs may need to be failed or re-submitted after Redis loss. Audio artifacts are temporary and are not backed up as a permanent library.
 
@@ -174,7 +209,7 @@ After Redis recovery:
 - clean orphaned files and objects;
 - expose failed/expired outcomes to Sync In It.
 
-## 9. Incident handling
+## 10. Incident handling
 
 | Incident | First response |
 |---|---|
@@ -187,7 +222,7 @@ After Redis recovery:
 | Expired file requested | Return explicit expired result; re-run only on user request |
 | Sync In It import fails | Preserve room consistency; report import failure separately from extraction |
 
-## 10. Cost control
+## 11. Cost control
 
 - Bound worker concurrency.
 - Bound maximum audio duration and output bytes.

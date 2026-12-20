@@ -3,8 +3,7 @@
 A standalone, API-first music discovery and authorized audio retrieval service for Sync In It.
 
 **Product tagline:** Search. Match. Extract.  
-**Architecture baseline:** Frozen v1  
-**Implementation status:** Phases 1–3 are merged to `main`. Phase 4 storage adapters, private R2 delivery and expiry cleanup are implemented on `feat/phase-4-r2-artifacts`; CI and live R2 acceptance are pending.
+**Architecture baseline:** Frozen v1
 
 ## Product direction
 
@@ -22,7 +21,7 @@ Tune Fetcher verifies **song identity**, not uploader authenticity. It does not 
 - **Audio processing:** yt-dlp, FFmpeg and FFprobe.
 - **JavaScript runtime for yt-dlp:** Node.js LTS, pinned in the container image.
 - **Background processing:** RQ workers backed by Redis.
-- **Temporary artifacts:** Local filesystem in development; private Cloudflare R2 through its S3-compatible API in production.
+- **Temporary artifacts:** Local filesystem in development and the free Render demo; private Cloudflare R2 is the production target.
 - **Packaging:** Docker and Docker Compose.
 - **Quality:** Pytest, Ruff and GitHub Actions.
 - **Database:** No SQL database in v1. Redis holds short-lived search references and job state; object storage holds expiring audio artifacts.
@@ -36,14 +35,31 @@ The current implementation contains:
 - OMMR identity-state policy and strict YouTube Music link validation.
 - Protected POST /v1/downloads with probable-match confirmation and an explicit authorized-use attestation.
 - Redis-backed job state, Idempotency-Key handling, RQ enqueue/cancel operations and job polling.
-- A separate RQ worker that revalidates the OMMR YouTube Music link, runs yt-dlp, converts to MP3 with FFmpeg and inspects output with FFprobe.
+- An RQ worker that revalidates the OMMR YouTube Music link, runs yt-dlp, converts to MP3 with FFmpeg and inspects output with FFprobe.
 - Bounded queue depth, input/output size, media duration and process runtime.
 - A storage interface with atomic local-file storage and a boto3-backed private R2 adapter.
 - Authenticated local streaming or a short-lived signed R2 redirect from the same file route.
-- A dedicated cleanup process for expired artifacts and old unreferenced objects, plus an R2 one-day lifecycle fallback.
+- A dedicated cleanup process for expired artifacts and old unreferenced objects.
+- A Render free-tier process supervisor that runs API, worker and cleanup together in one Docker web service.
 - Mock-backed tests for API contracts, storage adapters, signed redirects, expiry cleanup, idempotency, state changes, URL validation and media inspection.
 
-No live authorized extraction against a real OMMR deployment or live R2 upload has been verified. Phase 4 is implemented on its feature branch but needs CI and a controlled R2 acceptance test. Sync In It integration and end-to-end staging acceptance remain later milestones.
+## Render free-tier deployment
+
+The root `render.yaml` defines a free Docker web service in Singapore. It references the existing `tune-fetcher-redis` Render Key Value instance through a Blueprint service reference. API, RQ worker and cleanup run as supervised child processes in the same container.
+
+This is a **demo / low-traffic configuration**, not a reliable production deployment:
+
+- Render free web services can sleep after 15 minutes without inbound traffic.
+- Free instances have 512 MB RAM. yt-dlp and FFmpeg can exceed this on larger media.
+- Free Key Value has 25 MB RAM and no persistence. A Redis restart loses queued jobs, search references and job state.
+- Local artifact storage is ephemeral. A service restart or redeploy can remove completed audio.
+- Worker execution pauses when the web service sleeps; do not rely on long-running jobs.
+- OMMR must be supplied as an authorized, reachable `OMMR_BASE_URL`. No hosted OMMR URL is assumed or bundled.
+- The OMMR repository currently has no root code licence. Do not copy or self-host its source until the licence or written permission is established.
+
+To create the Render Blueprint, connect this repository to Render and create a Blueprint from the root `render.yaml`. The existing Redis instance must remain in the same Render workspace and Singapore region. Supply `SYNCINIT_SERVICE_TOKEN` as a secret during initial Blueprint setup. Set the same value as `TUNE_FETCHER_SERVICE_TOKEN` on the Sync In It room service, and set `TUNE_FETCHER_URL` to the deployed API origin.
+
+Do not put either service token in frontend/Vite environment variables. Do not configure R2 for this free profile.
 
 ## Local development
 
@@ -128,4 +144,4 @@ Sync In It owns its user interface, room membership, host permissions, shared qu
 
 ## Readiness note
 
-A frozen architecture is not the same as a production-ready deployment. OMMR licensing/hosting, service credentials, storage configuration and the authorized-use policy must be resolved before external production traffic is enabled.
+A successful free-tier deployment proves the API and worker process start. It does not prove live OMMR search, durable queued jobs, persistent audio artifacts or production readiness. OMMR licensing/hosting, service credentials and the authorized-use policy must be resolved before external production traffic is enabled.

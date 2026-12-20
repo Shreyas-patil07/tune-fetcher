@@ -12,6 +12,9 @@ COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates ffmpeg libatomic1 \
+    && node --version \
+    && ffmpeg -version >/dev/null \
+    && ffprobe -version >/dev/null \
     && rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml README.md ./
@@ -28,4 +31,4 @@ USER tune
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["python", "-m", "app.free_runtime"]

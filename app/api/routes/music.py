@@ -4,11 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.core.auth import require_service_token
 from app.schemas.music import AlbumSummary, ArtistSummary, SearchResultItem
-from app.services.ommr_client import (
-    OMMRError,
-    OMMRNotConfigured,
-    OMMRProtocolError,
-    OMMRUnavailable,
+from app.services.metadata_resolver import (
+    MetadataError,
+    MetadataProtocolError,
+    MetadataUnavailable,
 )
 from app.services.search_service import (
     SearchReferenceStore,
@@ -30,7 +29,7 @@ def _service_unavailable(code: str, message: str) -> HTTPException:
     )
 
 
-@router.get("/search", summary="Search music through OMMR")
+@router.get("/search", summary="Search supported music metadata providers")
 async def search_music(
     request: Request,
     q: Annotated[str, Query(min_length=1, max_length=120)],
@@ -58,33 +57,36 @@ async def search_music(
         raise _service_unavailable("redis_unavailable", "The search service is not ready.")
 
     settings = request.app.state.settings
-    ommr = request.app.state.ommr_client
+    metadata_resolver = request.app.state.metadata_resolver
     page = offset // limit + 1
 
     try:
-        payload = await ommr.search(
+        payload = await metadata_resolver.search(
             query=query,
-            sources=settings.ommr_search_sources,
             page=page,
             limit=limit,
         )
-    except OMMRNotConfigured as exc:
-        raise _service_unavailable(
-            "ommr_not_configured", "The music metadata service is not configured."
-        ) from exc
-    except (OMMRUnavailable, OMMRProtocolError) as exc:
+    except MetadataUnavailable as exc:
         raise HTTPException(
             status_code=502,
             detail={
-                "code": "ommr_unavailable",
+                "code": "metadata_unavailable",
                 "message": "Music search is temporarily unavailable.",
             },
         ) from exc
-    except OMMRError as exc:
+    except MetadataProtocolError as exc:
         raise HTTPException(
             status_code=502,
             detail={
-                "code": "ommr_request_failed",
+                "code": "metadata_invalid_response",
+                "message": "A music provider returned an invalid response.",
+            },
+        ) from exc
+    except MetadataError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "code": "metadata_search_failed",
                 "message": "Music search could not be completed.",
             },
         ) from exc
@@ -94,7 +96,7 @@ async def search_music(
         raise HTTPException(
             status_code=502,
             detail={
-                "code": "ommr_invalid_response",
+                "code": "metadata_invalid_response",
                 "message": "Music search returned an invalid response.",
             },
         )

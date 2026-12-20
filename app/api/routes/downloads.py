@@ -133,7 +133,6 @@ async def create_download(
             422, "ytmusic_link_unavailable", "The selected result has no valid YouTube Music link."
         ) from exc
 
-
     now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     job_id = uuid.uuid4().hex
     job = {

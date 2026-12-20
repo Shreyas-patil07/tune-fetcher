@@ -2,10 +2,10 @@ import httpx
 import pytest
 
 from app.services.ommr_client import (
+    OMMRClient,
     OMMRNotConfigured,
     OMMRProtocolError,
     OMMRUnavailable,
-    OMMRClient,
 )
 
 

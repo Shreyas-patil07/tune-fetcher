@@ -226,13 +226,13 @@ A valid no-match must be represented as an empty candidate list, not an internal
 
 ### GET /api/audio/search
 
-Searches Openverse independently from the YouTube Music/Apple metadata route. The route currently filters for Wikimedia Commons MP3s catalogued as CC0 or Public Domain Mark and returns a direct `download_url` plus the source page, creator and licence metadata.
+Searches Openverse independently from the YouTube Music/Apple metadata route. The route currently filters for Wikimedia Commons MP3s catalogued as CC0 or Public Domain Mark and returns a direct `download_url` plus the source page, creator, `duration_ms` and licence metadata.
 
 Query parameters:
 - `q`: required title/search query, 1–120 characters.
 - `limit`: optional result count, 1–20 (default 10).
 
-The endpoint is server-to-server authenticated. It does not use `result_id`, YouTube Music IDs, Redis, yt-dlp or the RQ download queue.
+The endpoint is server-to-server authenticated. It does not use `result_id`, YouTube Music IDs, Redis, yt-dlp or the RQ download queue. The Openverse query uses `source=wikimedia_audio`; the matching response records identify their provider and source as `wikimedia`.
 
 A result's `rights_status` is `catalog_claim_not_independently_verified`. Openverse aggregates third-party metadata and does not independently verify the rights status of indexed media. Review the original source page and applicable licence before using a result. This experimental catalogue will not contain every commercial recording.
 

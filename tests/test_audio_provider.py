@@ -13,11 +13,11 @@ def openverse_result(**changes):
         "title": "Eine kleine Nachtmusik",
         "creator": "Wolfgang Amadeus Mozart",
         "creator_url": "https://en.wikipedia.org/wiki/Wolfgang_Amadeus_Mozart",
-        "duration": 180,
+        "duration": 180000,
         "filesize": 4_200_000,
         "filetype": "mp3",
         "provider": "wikimedia",
-        "source": "wikimedia_audio",
+        "source": "wikimedia",
         "url": "https://upload.wikimedia.org/wikipedia/commons/a/aa/Audio.mp3",
         "foreign_landing_url": "https://commons.wikimedia.org/wiki/File:Audio.mp3",
         "license": "pdm",
@@ -29,7 +29,7 @@ def openverse_result(**changes):
 
 
 @pytest.mark.asyncio
-async def test_openverse_search_returns_only_allowlisted_public_domain_mp3_results():
+async def test_openverse_search_normalizes_real_response_shape_and_filters_unusable_results():
     requests = []
 
     async def handler(request: httpx.Request):
@@ -52,6 +52,7 @@ async def test_openverse_search_returns_only_allowlisted_public_domain_mp3_resul
                     ),
                     openverse_result(
                         id="wrong-source",
+                        provider="jamendo",
                         source="jamendo",
                     ),
                 ],
@@ -77,7 +78,7 @@ async def test_openverse_search_returns_only_allowlisted_public_domain_mp3_resul
     result = payload["results"][0]
     assert result["download_url"] == "https://upload.wikimedia.org/wikipedia/commons/a/aa/Audio.mp3"
     assert result["license"] == "pdm"
-    assert result["duration_seconds"] == 180
+    assert result["duration_ms"] == 180000
     assert result["rights_status"] == "catalog_claim_not_independently_verified"
 
 

@@ -119,3 +119,7 @@ class Settings(BaseSettings):
             raise ValueError("MAX_AUDIO_DOWNLOAD_BYTES must be at least MAX_AUDIO_OUTPUT_BYTES.")
 
         return self
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

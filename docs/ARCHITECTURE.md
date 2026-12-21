@@ -218,10 +218,10 @@ Kubernetes, PostgreSQL, a microservice per provider, event sourcing, Google Sear
 
 ## 11. Experimental audio discovery provider
 
-The YouTube Music/Apple metadata resolver remains unchanged and does not produce an audio download URL. An isolated Openverse provider now exposes `GET /api/audio/search?q=...`, returning direct MP3 URLs for selected Wikimedia Commons results together with source, creator and licence metadata.
+The YouTube Music/Apple metadata resolver remains unchanged and does not produce an audio download URL. An isolated Openverse provider now exposes `GET /api/audio/search?q=...`, returning direct MP3 URLs for selected Wikimedia Commons results together with source, creator and licence metadata. Openverse audio durations are normalized as milliseconds.
 
 The experimental adapter filters for:
-- provider `wikimedia` and source `wikimedia_audio`;
+- provider `wikimedia` and response source `wikimedia` (queried using the `wikimedia_audio` source filter);
 - direct HTTPS MP3 media hosted by `upload.wikimedia.org`;
 - Commons landing pages;
 - Openverse catalogue labels CC0 or Public Domain Mark.

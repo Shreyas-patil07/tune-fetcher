@@ -15,7 +15,7 @@ def test_audio_search_returns_direct_file_url_and_license_metadata(client, appli
     assert item["download_url"].startswith("https://upload.wikimedia.org/")
     assert item["source_page_url"].startswith("https://commons.wikimedia.org/")
     assert item["license"] == "pdm"
-    assert item["duration_seconds"] == 180
+    assert item["duration_ms"] == 180000
     assert item["rights_status"] == "catalog_claim_not_independently_verified"
     assert "does not independently verify rights" in payload["notice"]
     assert application.state.audio_provider.calls == [

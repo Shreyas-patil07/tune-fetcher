@@ -52,7 +52,9 @@ def _normalize_result(value: Any) -> dict[str, Any] | None:
     license_code = value.get("license")
     if not isinstance(license_code, str) or license_code.lower() not in ALLOWED_LICENSES:
         return None
-    if value.get("provider") != "wikimedia" or value.get("source") != "wikimedia_audio":
+    # "wikimedia_audio" is the Openverse source filter value. The result schema
+    # returns both provider and source as "wikimedia".
+    if value.get("provider") != "wikimedia" or value.get("source") != "wikimedia":
         return None
 
     media_url = _https_url(value.get("url"), ALLOWED_MEDIA_HOSTS)
@@ -88,13 +90,17 @@ def _normalize_result(value: Any) -> dict[str, Any] | None:
     creator_url = _https_url(value.get("creator_url"), ALLOWED_CREATOR_HOSTS)
 
     duration = value.get("duration")
-    duration_seconds = (
-        int(round(duration))
-        if isinstance(duration, (int, float)) and not isinstance(duration, bool) and duration > 0
+    duration_ms = (
+        duration
+        if isinstance(duration, int) and not isinstance(duration, bool) and duration > 0
         else None
     )
     filesize = value.get("filesize")
-    size_bytes = filesize if isinstance(filesize, int) and filesize > 0 else None
+    size_bytes = (
+        filesize
+        if isinstance(filesize, int) and not isinstance(filesize, bool) and filesize > 0
+        else None
+    )
     attribution = value.get("attribution")
     attribution = (
         attribution.strip() if isinstance(attribution, str) and attribution.strip() else None
@@ -105,11 +111,11 @@ def _normalize_result(value: Any) -> dict[str, Any] | None:
         "title": title.strip(),
         "creator": creator,
         "creator_url": creator_url,
-        "duration_seconds": duration_seconds,
+        "duration_ms": duration_ms,
         "size_bytes": size_bytes,
         "format": "mp3",
         "provider": "openverse",
-        "source": "wikimedia_audio",
+        "source": "wikimedia",
         "download_url": media_url,
         "source_page_url": landing_url,
         "license": license_code.lower(),

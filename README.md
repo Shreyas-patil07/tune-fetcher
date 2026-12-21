@@ -36,6 +36,7 @@ The current implementation contains:
 - Protected POST /v1/downloads with probable-match confirmation and an explicit authorized-use attestation.
 - Redis-backed job state, Idempotency-Key handling, RQ enqueue/cancel operations and job polling.
 - An RQ worker that revalidates the stored YouTube Music video ID and URL, runs yt-dlp, converts to MP3 with FFmpeg and inspects output with FFprobe.
+- Stage-aware media diagnostics with job correlation, bounded subprocess output, credential/URL redaction and opt-in yt-dlp verbose mode.
 - Bounded queue depth, input/output size, media duration and process runtime.
 - A storage interface with atomic local-file storage and a boto3-backed private R2 adapter.
 - Authenticated local streaming or a short-lived signed R2 redirect from the same file route.

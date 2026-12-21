@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     media_process_timeout_seconds: PositiveInt = 900
     media_process_termination_grace_seconds: PositiveInt = 5
     yt_dlp_socket_timeout_seconds: PositiveInt = 20
+    media_debug_logs: bool = False
 
     @field_validator("music_search_sources")
     @classmethod

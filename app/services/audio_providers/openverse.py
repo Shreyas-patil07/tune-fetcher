@@ -97,9 +97,7 @@ def _normalize_result(value: Any) -> dict[str, Any] | None:
     size_bytes = filesize if isinstance(filesize, int) and filesize > 0 else None
     attribution = value.get("attribution")
     attribution = (
-        attribution.strip()
-        if isinstance(attribution, str) and attribution.strip()
-        else None
+        attribution.strip() if isinstance(attribution, str) and attribution.strip() else None
     )
 
     return {

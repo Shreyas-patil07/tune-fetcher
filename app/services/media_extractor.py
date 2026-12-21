@@ -11,7 +11,6 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-
 logger = logging.getLogger("tune_fetcher.media_extractor")
 _URL_PATTERN = re.compile(r"""https?://[^\s"'<>]+""", re.IGNORECASE)
 _BEARER_PATTERN = re.compile(r"\bBearer\s+[^\s,;]+", re.IGNORECASE)

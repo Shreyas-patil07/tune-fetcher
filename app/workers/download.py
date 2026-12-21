@@ -133,7 +133,10 @@ def process_download_job(job_id: str, recording: dict) -> None:
         logger.info("Download job cancelled", extra={"job_id": job_id})
     except MediaExtractionError as exc:
         logger.error(
-            "Download job failed: job_id=%s stage=%s code=%s tool=%s exit_code=%s diagnostic_tail=%s",
+            (
+                "Download job failed: job_id=%s stage=%s code=%s tool=%s "
+                "exit_code=%s diagnostic_tail=%s"
+            ),
             job_id,
             exc.stage,
             exc.code,

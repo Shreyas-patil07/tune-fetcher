@@ -84,7 +84,6 @@ def test_inspect_mp3_enforces_output_size(tmp_path):
         inspect_mp3(audio, max_duration_seconds=900, max_output_bytes=10)
 
 
-
 def _run_test_process(command, *, log_path, job_id="test-job"):
     _run_process(
         command,

@@ -147,3 +147,10 @@ Sync In It owns its user interface, room membership, host permissions, shared qu
 ## Readiness note
 
 A successful free-tier deployment proves the API and worker process start. It does not prove live provider search, durable queued jobs, persistent audio artifacts or production readiness. Provider terms/availability, service credentials and the authorized-use policy must be validated before external production traffic is enabled.
+
+
+## Experimental direct audio discovery
+
+An isolated Openverse-backed endpoint is available at `GET /api/audio/search?q=...`. It returns direct MP3 source URLs and licence/provenance metadata for a restricted set of Wikimedia Commons results. This is separate from the existing YouTube Music/Apple metadata resolver and does not replace the legacy `POST /v1/downloads` worker.
+
+This is an early proof of concept, not a universal commercial-song downloader. Openverse does not verify the licensing status of indexed works; callers must review the source page and licence. See [docs/AUDIO_PROVIDERS.md](docs/AUDIO_PROVIDERS.md).

@@ -7,12 +7,14 @@ from fastapi import FastAPI, Request
 from redis.asyncio import Redis
 
 from app import __version__
+from app.api.routes.audio import router as audio_router
 from app.api.routes.downloads import router as downloads_router
 from app.api.routes.health import router as health_router
 from app.api.routes.music import router as music_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.services.artifact_storage import create_artifact_storage
+from app.services.audio_providers.openverse import OpenverseAudioProvider
 from app.services.download_queue import RQDownloadQueue
 from app.services.metadata_resolver import MusicMetadataResolver
 
@@ -24,6 +26,7 @@ def create_app(
     *,
     redis_client=None,
     metadata_resolver=None,
+    audio_provider=None,
     download_queue=None,
     artifact_storage=None,
 ) -> FastAPI:
@@ -42,6 +45,18 @@ def create_app(
                 timeout_seconds=config.music_search_timeout_seconds,
             )
             application.state.owns_metadata_resolver = True
+
+        if application.state.audio_provider is None:
+            token = (
+                config.openverse_api_token.get_secret_value()
+                if config.openverse_api_token
+                else None
+            )
+            application.state.audio_provider = OpenverseAudioProvider(
+                timeout_seconds=config.audio_search_timeout_seconds,
+                api_token=token,
+            )
+            application.state.owns_audio_provider = True
 
         if redis_client is None and config.redis_url:
             redis_client = Redis.from_url(config.redis_url, decode_responses=True)
@@ -66,6 +81,9 @@ def create_app(
             resolver = application.state.metadata_resolver
             if application.state.owns_metadata_resolver and resolver is not None:
                 await resolver.aclose()
+            provider = application.state.audio_provider
+            if application.state.owns_audio_provider and provider is not None:
+                await provider.aclose()
             storage = application.state.artifact_storage
             if application.state.owns_artifact_storage:
                 close = getattr(storage, "close", None)
@@ -83,6 +101,8 @@ def create_app(
     application.state.download_queue = download_queue
     application.state.metadata_resolver = metadata_resolver
     application.state.owns_metadata_resolver = metadata_resolver is None
+    application.state.audio_provider = audio_provider
+    application.state.owns_audio_provider = audio_provider is None
     application.state.artifact_storage = artifact_storage or create_artifact_storage(config)
     application.state.owns_artifact_storage = artifact_storage is None
 
@@ -99,6 +119,7 @@ def create_app(
     register_exception_handlers(application)
     application.include_router(health_router)
     application.include_router(music_router)
+    application.include_router(audio_router)
     application.include_router(downloads_router)
 
     return application

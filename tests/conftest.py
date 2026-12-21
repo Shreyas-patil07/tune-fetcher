@@ -92,6 +92,44 @@ class FakeMetadataResolver:
         return None
 
 
+class FakeAudioProvider:
+    def __init__(self, payload=None, error=None) -> None:
+        self.payload = payload or {
+            "query": "Eine kleine Nachtmusik",
+            "total": 1,
+            "results": [
+                {
+                    "id": "commons-audio-1",
+                    "title": "Eine kleine Nachtmusik",
+                    "creator": "Wolfgang Amadeus Mozart",
+                    "creator_url": "https://en.wikipedia.org/wiki/Wolfgang_Amadeus_Mozart",
+                    "duration_seconds": 180,
+                    "size_bytes": 4_200_000,
+                    "format": "mp3",
+                    "provider": "openverse",
+                    "source": "wikimedia_audio",
+                    "download_url": "https://upload.wikimedia.org/wikipedia/commons/a/aa/Audio.mp3",
+                    "source_page_url": "https://commons.wikimedia.org/wiki/File:Audio.mp3",
+                    "license": "pdm",
+                    "license_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+                    "attribution": "Public domain recording",
+                    "rights_status": "catalog_claim_not_independently_verified",
+                }
+            ],
+        }
+        self.error = error
+        self.calls = []
+
+    async def search(self, query: str, limit: int = 10):
+        self.calls.append({"query": query, "limit": limit})
+        if self.error:
+            raise self.error
+        return self.payload
+
+    async def aclose(self) -> None:
+        return None
+
+
 @pytest.fixture
 def application():
     settings = Settings(
@@ -100,7 +138,11 @@ def application():
         syncinit_service_token=SecretStr("test-service-token-for-local-tests"),
         music_search_sources="applemusic,ytmusic",
     )
-    app = create_app(settings, metadata_resolver=FakeMetadataResolver())
+    app = create_app(
+        settings,
+        metadata_resolver=FakeMetadataResolver(),
+        audio_provider=FakeAudioProvider(),
+    )
     app.state.redis = FakeRedis()
     app.state.download_queue = FakeDownloadQueue()
     return app

@@ -214,3 +214,16 @@ Redis is not a permanent audit database. Job and reference data expire. The arti
 ## 10. Explicit non-goals
 
 Kubernetes, PostgreSQL, a microservice per provider, event sourcing, Google Search, uploader verification, audio fingerprinting, a complex learned ranking system, a Tune Fetcher frontend and permanent audio hosting are not part of v1.
+
+
+## 11. Experimental audio discovery provider
+
+The YouTube Music/Apple metadata resolver remains unchanged and does not produce an audio download URL. An isolated Openverse provider now exposes `GET /api/audio/search?q=...`, returning direct MP3 URLs for selected Wikimedia Commons results together with source, creator and licence metadata.
+
+The experimental adapter filters for:
+- provider `wikimedia` and source `wikimedia_audio`;
+- direct HTTPS MP3 media hosted by `upload.wikimedia.org`;
+- Commons landing pages;
+- Openverse catalogue labels CC0 or Public Domain Mark.
+
+It does not proxy or re-host audio, and it does not replace the existing `POST /v1/downloads` worker. Openverse does not independently verify third-party licensing data; the API response makes this explicit. This is a narrow proof of concept and will not cover most commercial catalogue tracks. See `docs/AUDIO_PROVIDERS.md`.

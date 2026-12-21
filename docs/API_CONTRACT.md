@@ -220,3 +220,20 @@ A valid no-match must be represented as an empty candidate list, not an internal
 - The Sync In It /music/add server handler must be updated to create/poll a Tune Fetcher job before importing audio.
 - Do not set the existing PROVIDER_URL to Tune Fetcher and assume the old /api/track contract is satisfied.
 - A blocking compatibility shim is not part of v1.
+
+
+## 10. Experimental direct audio discovery
+
+### GET /api/audio/search
+
+Searches Openverse independently from the YouTube Music/Apple metadata route. The route currently filters for Wikimedia Commons MP3s catalogued as CC0 or Public Domain Mark and returns a direct `download_url` plus the source page, creator and licence metadata.
+
+Query parameters:
+- `q`: required title/search query, 1–120 characters.
+- `limit`: optional result count, 1–20 (default 10).
+
+The endpoint is server-to-server authenticated. It does not use `result_id`, YouTube Music IDs, Redis, yt-dlp or the RQ download queue.
+
+A result's `rights_status` is `catalog_claim_not_independently_verified`. Openverse aggregates third-party metadata and does not independently verify the rights status of indexed media. Review the original source page and applicable licence before using a result. This experimental catalogue will not contain every commercial recording.
+
+The existing `POST /v1/downloads` endpoint remains unchanged and still uses the legacy YouTube Music/yt-dlp flow. The new endpoint is not yet integrated with Sync In It.

@@ -1,6 +1,8 @@
 import json
+import logging
 import math
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -10,8 +12,51 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 
+logger = logging.getLogger("tune_fetcher.media_extractor")
+_URL_PATTERN = re.compile(r"""https?://[^\s"'<>]+""", re.IGNORECASE)
+_BEARER_PATTERN = re.compile(r"\bBearer\s+[^\s,;]+", re.IGNORECASE)
+_SECRET_PATTERN = re.compile(
+    r"\b(authorization|proxy-authorization|cookie|set-cookie|"
+    r"token|access_token|refresh_token|api_key|apikey|password|passwd|"
+    r"signature|sig|lsig)\s*([=:])\s*([^\s,;]+)",
+    re.IGNORECASE,
+)
+_DIAGNOSTIC_TAIL_BYTES = 16 * 1024
+_DIAGNOSTIC_TAIL_LINES = 20
+_DIAGNOSTIC_LINE_LIMIT = 1_000
+_DIAGNOSTIC_TOTAL_LIMIT = 8_000
+
+
 class MediaExtractionError(Exception):
     """Raised when a media extraction or validation step fails."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        stage: str = "validation",
+        code: str = "media_extraction_failed",
+        tool: str | None = None,
+        exit_code: int | None = None,
+        diagnostic: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.stage = stage
+        self.code = code
+        self.tool = tool
+        self.exit_code = exit_code
+        self.diagnostic = diagnostic
+
+    def __str__(self) -> str:
+        details = [f"stage={self.stage}", f"code={self.code}"]
+        if self.tool:
+            details.append(f"tool={self.tool}")
+        if self.exit_code is not None:
+            details.append(f"exit_code={self.exit_code}")
+        message = f"{super().__str__()} ({', '.join(details)})"
+        if self.diagnostic:
+            message = f"{message}\nDiagnostic tail:\n{self.diagnostic}"
+        return message
 
 
 class MediaExtractionCancelled(Exception):
@@ -54,6 +99,60 @@ def validate_ytmusic_source(video_id: str, url: str) -> str:
     return url
 
 
+def _sanitize_diagnostic(value: object) -> str:
+    text = value.decode("utf-8", errors="replace") if isinstance(value, bytes) else str(value)
+    text = _BEARER_PATTERN.sub("Bearer [REDACTED]", text)
+
+    def redact_url(match: re.Match[str]) -> str:
+        raw = match.group(0)
+        suffix = ""
+        while raw and raw[-1] in ".,);]}":
+            suffix = raw[-1] + suffix
+            raw = raw[:-1]
+        try:
+            parsed = urlsplit(raw)
+            hostname = parsed.hostname
+            if not parsed.scheme or not hostname:
+                return "[URL REDACTED]" + suffix
+            authority = f"[{hostname}]" if ":" in hostname else hostname
+            if parsed.port:
+                authority += f":{parsed.port}"
+            redacted = f"{parsed.scheme}://{authority}{parsed.path}"
+            if parsed.query or parsed.fragment:
+                redacted += "?[REDACTED]"
+            return redacted + suffix
+        except ValueError:
+            return "[URL REDACTED]" + suffix
+
+    text = _URL_PATTERN.sub(redact_url, text)
+    text = _SECRET_PATTERN.sub(r"\1\2[REDACTED]", text)
+    return text
+
+
+def _read_diagnostic_tail(log_path: Path) -> str | None:
+    try:
+        with log_path.open("rb") as log_file:
+            log_file.seek(0, os.SEEK_END)
+            size = log_file.tell()
+            log_file.seek(max(0, size - _DIAGNOSTIC_TAIL_BYTES))
+            raw = log_file.read(_DIAGNOSTIC_TAIL_BYTES)
+    except OSError:
+        return None
+
+    lines = raw.decode("utf-8", errors="replace").splitlines()
+    if not lines:
+        return None
+    sanitized = [
+        _sanitize_diagnostic(line)[-_DIAGNOSTIC_LINE_LIMIT:]
+        for line in lines[-_DIAGNOSTIC_TAIL_LINES:]
+        if line.strip()
+    ]
+    result = "\n".join(sanitized)
+    if len(result) > _DIAGNOSTIC_TOTAL_LIMIT:
+        result = result[-_DIAGNOSTIC_TOTAL_LIMIT:]
+    return result or None
+
+
 def _terminate_process(process: subprocess.Popen, grace_seconds: int) -> None:
     if process.poll() is not None:
         return
@@ -85,8 +184,17 @@ def _run_process(
     timeout_seconds: int,
     grace_seconds: int,
     cancelled: Callable[[], bool],
+    stage: str,
+    tool: str,
+    job_id: str,
 ) -> None:
     started = time.monotonic()
+    log_context = {
+        "job_id": job_id,
+        "media_stage": stage,
+        "media_tool": tool,
+    }
+    logger.info("Media subprocess started", extra=log_context)
     with log_path.open("wb") as log_file:
         try:
             process = subprocess.Popen(
@@ -99,19 +207,63 @@ def _run_process(
                 start_new_session=True,
             )
         except OSError as exc:
-            raise MediaExtractionError("A required media tool could not be started.") from exc
+            raise MediaExtractionError(
+                "A required media tool could not be started.",
+                stage=stage,
+                code="process_start_failed",
+                tool=tool,
+                diagnostic=_sanitize_diagnostic(str(exc)),
+            ) from None
 
         while process.poll() is None:
             if cancelled():
                 _terminate_process(process, grace_seconds)
+                logger.info("Media subprocess cancelled", extra=log_context)
                 raise MediaExtractionCancelled
-            if time.monotonic() - started > timeout_seconds:
+            elapsed = time.monotonic() - started
+            if elapsed > timeout_seconds:
                 _terminate_process(process, grace_seconds)
-                raise MediaExtractionError("Media processing exceeded its time limit.")
-            time.sleep(0.25)
+                diagnostic = _read_diagnostic_tail(log_path)
+                raise MediaExtractionError(
+                    f"{tool} exceeded the {timeout_seconds}-second processing limit.",
+                    stage=stage,
+                    code="process_timeout",
+                    tool=tool,
+                    exit_code=process.returncode,
+                    diagnostic=diagnostic,
+                )
 
+    elapsed_ms = round((time.monotonic() - started) * 1000)
     if process.returncode != 0:
-        raise MediaExtractionError("The media provider or converter could not process this item.")
+        diagnostic = _read_diagnostic_tail(log_path)
+        logger.error(
+            "Media subprocess failed: stage=%s tool=%s exit_code=%s",
+            stage,
+            tool,
+            process.returncode,
+            extra={
+                **log_context,
+                "media_error_code": "subprocess_failed",
+                "media_exit_code": process.returncode,
+                "media_duration_ms": elapsed_ms,
+            },
+        )
+        raise MediaExtractionError(
+            f"{tool} exited with a non-zero status.",
+            stage=stage,
+            code="subprocess_failed",
+            tool=tool,
+            exit_code=process.returncode,
+            diagnostic=diagnostic,
+        )
+
+    logger.info(
+        "Media subprocess completed: stage=%s tool=%s duration_ms=%s",
+        stage,
+        tool,
+        elapsed_ms,
+        extra={**log_context, "media_duration_ms": elapsed_ms},
+    )
 
 
 def inspect_mp3(path: Path, *, max_duration_seconds: int, max_output_bytes: int) -> tuple[int, int]:
@@ -153,8 +305,30 @@ def inspect_mp3(path: Path, *, max_duration_seconds: int, max_output_bytes: int)
             and stream.get("codec_type") == "audio"
             and stream.get("codec_name") == "mp3"
         ]
-    except (OSError, subprocess.SubprocessError, ValueError, TypeError, AttributeError) as exc:
-        raise MediaExtractionError("FFprobe could not validate the converted audio.") from exc
+    except subprocess.CalledProcessError as exc:
+        diagnostic = _sanitize_diagnostic(exc.stderr or exc.stdout or "")
+        raise MediaExtractionError(
+            "FFprobe exited with a non-zero status.",
+            stage="validation",
+            code="ffprobe_failed",
+            tool="ffprobe",
+            exit_code=exc.returncode,
+            diagnostic=diagnostic,
+        ) from None
+    except subprocess.TimeoutExpired:
+        raise MediaExtractionError(
+            "FFprobe exceeded its 30-second validation limit.",
+            stage="validation",
+            code="ffprobe_timeout",
+            tool="ffprobe",
+        ) from None
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, AttributeError):
+        raise MediaExtractionError(
+            "FFprobe could not validate the converted audio.",
+            stage="validation",
+            code="ffprobe_invalid_output",
+            tool="ffprobe",
+        ) from None
 
     if (
         not isinstance(streams, list)
@@ -177,6 +351,7 @@ def extract_mp3(
     work_dir: Path,
     settings,
     cancelled: Callable[[], bool],
+    job_id: str = "unknown",
 ) -> tuple[Path, int, int]:
     video_id = recording.get("video_id")
     source_url = recording.get("ytmusic_url")
@@ -202,7 +377,7 @@ def extract_mp3(
         "--fragment-retries",
         "2",
         "--no-progress",
-        "--no-warnings",
+        *(["--verbose"] if settings.media_debug_logs else []),
         "--output",
         str(source_template),
         "--js-runtimes",
@@ -216,6 +391,9 @@ def extract_mp3(
         timeout_seconds=settings.media_process_timeout_seconds,
         grace_seconds=settings.media_process_termination_grace_seconds,
         cancelled=cancelled,
+        stage="download",
+        tool="yt-dlp",
+        job_id=job_id,
     )
 
     sources = [
@@ -224,9 +402,19 @@ def extract_mp3(
         if path.is_file() and not path.name.endswith((".part", ".ytdl"))
     ]
     if len(sources) != 1 or sources[0].stat().st_size <= 0:
-        raise MediaExtractionError("The media provider returned no usable audio stream.")
+        raise MediaExtractionError(
+            "The media provider returned no usable audio stream.",
+            stage="download",
+            code="source_audio_missing",
+            tool="yt-dlp",
+        )
     if sources[0].stat().st_size > settings.max_audio_download_bytes:
-        raise MediaExtractionError("The source audio exceeds the configured download limit.")
+        raise MediaExtractionError(
+            "The source audio exceeds the configured download limit.",
+            stage="download",
+            code="source_audio_too_large",
+            tool="yt-dlp",
+        )
 
     output_path = work_dir / "output.mp3"
     convert_command = [
@@ -256,6 +444,9 @@ def extract_mp3(
         timeout_seconds=settings.media_process_timeout_seconds,
         grace_seconds=settings.media_process_termination_grace_seconds,
         cancelled=cancelled,
+        stage="convert",
+        tool="ffmpeg",
+        job_id=job_id,
     )
 
     duration, size_bytes = inspect_mp3(

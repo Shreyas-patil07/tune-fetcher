@@ -108,6 +108,7 @@ The implementation must validate settings at startup. Names below are the baseli
 | MAX_AUDIO_OUTPUT_BYTES | No | maximum generated MP3 bytes |
 | MAX_AUDIO_DURATION_SECONDS | No | maximum permitted output duration |
 | YTDLP_SOCKET_TIMEOUT_SECONDS | No | network timeout for yt-dlp |
+| MEDIA_DEBUG_LOGS | No | enables yt-dlp verbose diagnostics; keep false normally and enable only for a controlled reproduction |
 | SEARCH_RESULT_TTL_SECONDS | No | lifetime of search references |
 | JOB_METADATA_TTL_SECONDS | No | lifetime of job metadata |
 | ARTIFACT_TTL_SECONDS | Yes | artifact retention lifetime |
@@ -181,6 +182,12 @@ Metrics to add:
 - rejected requests and rate-limit events.
 
 Never log bearer tokens, cookies, signed URLs, raw private URLs or unsanitized process output.
+
+### Media extraction debugging
+
+Every media subprocess logs its job ID, stage, tool name and elapsed time. Failed yt-dlp/FFmpeg runs include a bounded tail of the merged process output, with URL query strings and credential-like values redacted. FFprobe failures include sanitized stderr. The download job's public error remains generic; diagnostic details are for server-side Render logs only.
+
+For a controlled reproduction, temporarily set MEDIA_DEBUG_LOGS=true on the Tune Fetcher service and redeploy. This adds yt-dlp verbose output while retaining diagnostic redaction and size limits. Reproduce one authorized test case, filter Render application logs by the job ID, then set MEDIA_DEBUG_LOGS=false again. Do not leave verbose mode enabled without an operational reason.
 
 ## 8. Deployment and release
 

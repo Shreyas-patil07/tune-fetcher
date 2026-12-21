@@ -78,6 +78,7 @@ def process_download_job(job_id: str, recording: dict) -> None:
             started_at=now.isoformat().replace("+00:00", "Z"),
             progress=None,
         )
+        logger.info("Download job started", extra={"job_id": job_id})
 
         storage_root = Path(settings.local_storage_path).resolve()
         storage_root.mkdir(parents=True, exist_ok=True)
@@ -93,6 +94,7 @@ def process_download_job(job_id: str, recording: dict) -> None:
                 work_dir=work_dir,
                 settings=settings,
                 cancelled=cancellation_requested,
+                job_id=job_id,
             )
             if cancellation_requested():
                 raise MediaExtractionCancelled
@@ -129,8 +131,21 @@ def process_download_job(job_id: str, recording: dict) -> None:
             completed_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         )
         logger.info("Download job cancelled", extra={"job_id": job_id})
-    except MediaExtractionError:
-        logger.exception("Download job processing failed", extra={"job_id": job_id})
+    except MediaExtractionError as exc:
+        logger.error(
+            "Download job failed: stage=%s code=%s tool=%s exit_code=%s",
+            exc.stage,
+            exc.code,
+            exc.tool,
+            exc.exit_code,
+            extra={
+                "job_id": job_id,
+                "media_stage": exc.stage,
+                "media_error_code": exc.code,
+                "media_tool": exc.tool,
+                "media_exit_code": exc.exit_code,
+            },
+        )
         _update_job(
             redis,
             job_id,
@@ -139,6 +154,7 @@ def process_download_job(job_id: str, recording: dict) -> None:
             completed_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             error={"code": "download_failed", "message": "Audio processing failed."},
         )
+        raise
     except Exception:
         logger.exception("Unexpected download worker failure", extra={"job_id": job_id})
         _update_job(
@@ -149,6 +165,7 @@ def process_download_job(job_id: str, recording: dict) -> None:
             completed_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             error={"code": "download_failed", "message": "Audio processing failed."},
         )
+        raise
     finally:
         redis.delete(DownloadJobStore.cancel_key(job_id))
         close = getattr(storage, "close", None)

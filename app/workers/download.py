@@ -78,7 +78,7 @@ def process_download_job(job_id: str, recording: dict) -> None:
             started_at=now.isoformat().replace("+00:00", "Z"),
             progress=None,
         )
-        logger.info("Download job started", extra={"job_id": job_id})
+        logger.info("Download job started: job_id=%s", job_id, extra={"job_id": job_id})
 
         storage_root = Path(settings.local_storage_path).resolve()
         storage_root.mkdir(parents=True, exist_ok=True)
@@ -133,7 +133,8 @@ def process_download_job(job_id: str, recording: dict) -> None:
         logger.info("Download job cancelled", extra={"job_id": job_id})
     except MediaExtractionError as exc:
         logger.error(
-            "Download job failed: stage=%s code=%s tool=%s exit_code=%s",
+            "Download job failed: job_id=%s stage=%s code=%s tool=%s exit_code=%s",
+            job_id,
             exc.stage,
             exc.code,
             exc.tool,
@@ -156,7 +157,11 @@ def process_download_job(job_id: str, recording: dict) -> None:
         )
         raise
     except Exception:
-        logger.exception("Unexpected download worker failure", extra={"job_id": job_id})
+        logger.exception(
+            "Unexpected download worker failure: job_id=%s",
+            job_id,
+            extra={"job_id": job_id},
+        )
         _update_job(
             redis,
             job_id,

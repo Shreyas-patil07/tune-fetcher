@@ -194,7 +194,13 @@ def _run_process(
         "media_stage": stage,
         "media_tool": tool,
     }
-    logger.info("Media subprocess started", extra=log_context)
+    logger.info(
+        "Media subprocess started: job_id=%s stage=%s tool=%s",
+        job_id,
+        stage,
+        tool,
+        extra=log_context,
+    )
     with log_path.open("wb") as log_file:
         try:
             process = subprocess.Popen(
@@ -218,7 +224,13 @@ def _run_process(
         while process.poll() is None:
             if cancelled():
                 _terminate_process(process, grace_seconds)
-                logger.info("Media subprocess cancelled", extra=log_context)
+                logger.info(
+                    "Media subprocess cancelled: job_id=%s stage=%s tool=%s",
+                    job_id,
+                    stage,
+                    tool,
+                    extra=log_context,
+                )
                 raise MediaExtractionCancelled
             elapsed = time.monotonic() - started
             if elapsed > timeout_seconds:
@@ -237,7 +249,8 @@ def _run_process(
     if process.returncode != 0:
         diagnostic = _read_diagnostic_tail(log_path)
         logger.error(
-            "Media subprocess failed: stage=%s tool=%s exit_code=%s",
+            "Media subprocess failed: job_id=%s stage=%s tool=%s exit_code=%s",
+            job_id,
             stage,
             tool,
             process.returncode,
@@ -258,7 +271,8 @@ def _run_process(
         )
 
     logger.info(
-        "Media subprocess completed: stage=%s tool=%s duration_ms=%s",
+        "Media subprocess completed: job_id=%s stage=%s tool=%s duration_ms=%s",
+        job_id,
         stage,
         tool,
         elapsed_ms,

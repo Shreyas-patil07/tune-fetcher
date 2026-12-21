@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     music_search_sources: str = "applemusic,ytmusic"
     music_search_country: str = "IN"
     music_search_timeout_seconds: PositiveInt = 12
+    openverse_api_token: SecretStr | None = None
+    audio_search_timeout_seconds: PositiveInt = 12
 
     search_result_ttl_seconds: PositiveInt = 900
     job_metadata_ttl_seconds: PositiveInt = 7200

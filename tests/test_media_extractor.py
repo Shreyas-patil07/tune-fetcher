@@ -6,10 +6,10 @@ import pytest
 
 from app.services.media_extractor import (
     MediaExtractionError,
+    _classify_yt_dlp_failure,
     _run_process,
     inspect_mp3,
     validate_youtube_source,
-    _classify_yt_dlp_failure,
 )
 
 

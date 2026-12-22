@@ -112,10 +112,7 @@ def _classify_yt_dlp_failure(diagnostic: str | None) -> tuple[str, str] | None:
             "youtube_rate_limited",
             "YouTube is rate-limiting requests from the hosted worker. Audio conversion did not start. Retry later or use another authorized audio source.",
         )
-    if (
-        "sign in to confirm you're not a bot" in normalized
-        or "login_required" in normalized
-    ):
+    if "sign in to confirm you're not a bot" in normalized or "login_required" in normalized:
         return (
             "youtube_verification_required",
             "YouTube requires verification for requests from the hosted worker. The job cannot continue anonymously. Retry later or use another authorized audio source.",
@@ -285,15 +282,9 @@ def _run_process(
                 "media_duration_ms": elapsed_ms,
             },
         )
-        classified_failure = (
-            _classify_yt_dlp_failure(diagnostic)
-            if tool == "yt-dlp"
-            else None
-        )
+        classified_failure = _classify_yt_dlp_failure(diagnostic) if tool == "yt-dlp" else None
         failure_code, public_message = (
-            classified_failure
-            if classified_failure is not None
-            else ("subprocess_failed", None)
+            classified_failure if classified_failure is not None else ("subprocess_failed", None)
         )
         raise MediaExtractionError(
             f"{tool} exited with a non-zero status.",

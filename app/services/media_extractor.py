@@ -38,6 +38,7 @@ class MediaExtractionError(Exception):
         tool: str | None = None,
         exit_code: int | None = None,
         diagnostic: str | None = None,
+        public_message: str | None = None,
     ) -> None:
         super().__init__(message)
         self.stage = stage
@@ -45,6 +46,7 @@ class MediaExtractionError(Exception):
         self.tool = tool
         self.exit_code = exit_code
         self.diagnostic = diagnostic
+        self.public_message = public_message
 
     def __str__(self) -> str:
         details = [f"stage={self.stage}", f"code={self.code}"]
@@ -62,7 +64,8 @@ class MediaExtractionCancelled(Exception):
     """Raised when an extraction job is cancelled."""
 
 
-def validate_ytmusic_source(video_id: str, url: str) -> str:
+def validate_youtube_source(video_id: str, url: str) -> str:
+    """Accept only the canonical public YouTube watch URL for the resolved video ID."""
     if (
         not isinstance(video_id, str)
         or len(video_id) != 11
@@ -84,7 +87,7 @@ def validate_ytmusic_source(video_id: str, url: str) -> str:
     values = query.get("v", [])
     if (
         parsed.scheme != "https"
-        or parsed.hostname != "music.youtube.com"
+        or parsed.hostname != "www.youtube.com"
         or port is not None
         or parsed.username is not None
         or parsed.password is not None
@@ -96,6 +99,28 @@ def validate_ytmusic_source(video_id: str, url: str) -> str:
     ):
         raise MediaExtractionError("The accepted source reference is invalid.")
     return url
+
+
+def _classify_yt_dlp_failure(diagnostic: str | None) -> tuple[str, str] | None:
+    """Map known YouTube-side access failures to safe, actionable public errors."""
+    if not diagnostic:
+        return None
+
+    normalized = diagnostic.casefold()
+    if "http error 429" in normalized or "too many requests" in normalized:
+        return (
+            "youtube_rate_limited",
+            "YouTube is rate-limiting requests from the hosted worker. Audio conversion did not start. Retry later or use another authorized audio source.",
+        )
+    if (
+        "sign in to confirm you're not a bot" in normalized
+        or "login_required" in normalized
+    ):
+        return (
+            "youtube_verification_required",
+            "YouTube requires verification for requests from the hosted worker. The job cannot continue anonymously. Retry later or use another authorized audio source.",
+        )
+    return None
 
 
 def _sanitize_diagnostic(value: object) -> str:
@@ -260,13 +285,24 @@ def _run_process(
                 "media_duration_ms": elapsed_ms,
             },
         )
+        classified_failure = (
+            _classify_yt_dlp_failure(diagnostic)
+            if tool == "yt-dlp"
+            else None
+        )
+        failure_code, public_message = (
+            classified_failure
+            if classified_failure is not None
+            else ("subprocess_failed", None)
+        )
         raise MediaExtractionError(
             f"{tool} exited with a non-zero status.",
             stage=stage,
-            code="subprocess_failed",
+            code=failure_code,
             tool=tool,
             exit_code=process.returncode,
             diagnostic=diagnostic,
+            public_message=public_message,
         )
 
     logger.info(
@@ -367,8 +403,8 @@ def extract_mp3(
     job_id: str = "unknown",
 ) -> tuple[Path, int, int]:
     video_id = recording.get("video_id")
-    source_url = recording.get("ytmusic_url")
-    accepted_url = validate_ytmusic_source(video_id, source_url)
+    source_url = recording.get("youtube_url")
+    accepted_url = validate_youtube_source(video_id, source_url)
 
     source_template = work_dir / "source.%(ext)s"
     log_path = work_dir / "extractor.log"

@@ -69,7 +69,7 @@ The current local extraction workflow uses the shared filesystem volume and prov
 2. Run `docker compose up --build`.
 3. Check `GET /healthz` and `GET /readyz` at `http://localhost:8000`.
 
-Compose starts Redis, the API, an RQ worker and one artifact cleanup process. The worker requires Node.js, yt-dlp, FFmpeg and FFprobe and processes only the accepted YouTube Music link carried in the server-created job payload. API, worker and cleanup share the local artifacts volume in development. For local Python development, run `uv lock`, `uv sync --frozen`, then `uv run uvicorn app.main:app --reload`. Run `uv run ruff format --check .`, `uv run ruff check .` and `uv run pytest` before pushing.
+Compose starts Redis, the API, an RQ worker and one artifact cleanup process. The worker requires Node.js, yt-dlp, FFmpeg and FFprobe and uses the canonical `www.youtube.com/watch` URL derived from the already-validated YouTube Music video ID; the YouTube Music URL remains the metadata identity reference. API, worker and cleanup share the local artifacts volume in development. For local Python development, run `uv lock`, `uv sync --frozen`, then `uv run uvicorn app.main:app --reload`. Run `uv run ruff format --check .`, `uv run ruff check .` and `uv run pytest` before pushing.
 
 The Docker image installs yt-dlp as a Python dependency, FFmpeg/FFprobe from the Debian package and the Node.js 24 runtime used by yt-dlp. API and worker must use the same image version.
 

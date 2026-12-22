@@ -32,7 +32,7 @@ def test_resolution_returns_accepted_ytmusic_link():
     assert resolved.identity_status == "strong"
     assert resolved.video_id == "abcdefghijk"
     assert resolved.ytmusic_url == "https://music.youtube.com/watch?v=abcdefghijk"
-    assert resolved.youtube_url is None
+    assert resolved.youtube_url == "https://www.youtube.com/watch?v=abcdefghijk"
     assert resolved.requires_confirmation is False
 
 

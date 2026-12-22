@@ -113,7 +113,7 @@ def normalize_resolution(candidate: dict[str, Any]) -> ResolvedRecording:
         isrc=isrc if isinstance(isrc, str) and isrc else None,
         video_id=video_id,
         ytmusic_url=ytmusic_url,
-        youtube_url=None,
+        youtube_url=f"https://www.youtube.com/watch?v={video_id}",
         requires_confirmation=identity_status == "probable",
     )
 

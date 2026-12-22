@@ -151,13 +151,21 @@ def process_download_job(job_id: str, recording: dict) -> None:
                 "media_exit_code": exc.exit_code,
             },
         )
+        public_error_codes = {
+            "youtube_rate_limited",
+            "youtube_verification_required",
+        }
+        public_error_code = exc.code if exc.code in public_error_codes else "download_failed"
         _update_job(
             redis,
             job_id,
             settings.job_metadata_ttl_seconds,
             status="failed",
             completed_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
-            error={"code": "download_failed", "message": "Audio processing failed."},
+            error={
+                "code": public_error_code,
+                "message": exc.public_message or "Audio processing failed.",
+            },
         )
         raise
     except Exception:

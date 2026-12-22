@@ -110,12 +110,14 @@ def _classify_yt_dlp_failure(diagnostic: str | None) -> tuple[str, str] | None:
     if "http error 429" in normalized or "too many requests" in normalized:
         return (
             "youtube_rate_limited",
-            "YouTube is rate-limiting requests from the hosted worker. Audio conversion did not start. Retry later or use another authorized audio source.",
+            "YouTube is rate-limiting requests from the hosted worker. "
+            "Audio conversion did not start. Retry later or use another authorized audio source.",
         )
     if "sign in to confirm you're not a bot" in normalized or "login_required" in normalized:
         return (
             "youtube_verification_required",
-            "YouTube requires verification for requests from the hosted worker. The job cannot continue anonymously. Retry later or use another authorized audio source.",
+            "YouTube requires verification for requests from the hosted worker. "
+            "The job cannot continue anonymously. Retry later or use another authorized audio source.",
         )
     return None
 

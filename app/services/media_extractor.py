@@ -117,7 +117,7 @@ def _classify_yt_dlp_failure(diagnostic: str | None) -> tuple[str, str] | None:
         return (
             "youtube_verification_required",
             "YouTube requires verification for requests from the hosted worker. "
-            "The job cannot continue anonymously. Retry later or use another authorized audio source.",
+            "Anonymous extraction cannot continue. Retry later or use another authorized source.",
         )
     return None
 

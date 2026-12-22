@@ -155,9 +155,7 @@ def process_download_job(job_id: str, recording: dict) -> None:
             "youtube_rate_limited",
             "youtube_verification_required",
         }
-        public_error_code = (
-            exc.code if exc.code in public_error_codes else "download_failed"
-        )
+        public_error_code = exc.code if exc.code in public_error_codes else "download_failed"
         _update_job(
             redis,
             job_id,

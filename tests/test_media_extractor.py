@@ -8,31 +8,51 @@ from app.services.media_extractor import (
     MediaExtractionError,
     _run_process,
     inspect_mp3,
-    validate_ytmusic_source,
+    validate_youtube_source,
+    _classify_yt_dlp_failure,
 )
 
 
-def test_validate_ytmusic_source_accepts_canonical_music_link():
-    url = "https://music.youtube.com/watch?v=abcdefghijk"
+def test_validate_youtube_source_accepts_canonical_watch_link():
+    url = "https://www.youtube.com/watch?v=abcdefghijk"
 
-    assert validate_ytmusic_source("abcdefghijk", url) == url
+    assert validate_youtube_source("abcdefghijk", url) == url
 
 
 @pytest.mark.parametrize(
     "video_id,url",
     [
-        ("abcdefghijk", "http://music.youtube.com/watch?v=abcdefghijk"),
-        ("abcdefghijk", "https://www.youtube.com/watch?v=abcdefghijk"),
-        ("abcdefghijk", "https://music.youtube.com/watch?v=abcdefghijk&list=PL123"),
-        ("zzzzzzzzzzz", "https://music.youtube.com/watch?v=abcdefghijk"),
-        ("abcdefghijk", "https://music.youtube.com.evil.example/watch?v=abcdefghijk"),
-        ("abcdefghijk", "https://user@music.youtube.com/watch?v=abcdefghijk"),
-        ("abcdefghijk", "https://music.youtube.com:443/watch?v=abcdefghijk"),
+        ("abcdefghijk", "http://www.youtube.com/watch?v=abcdefghijk"),
+        ("abcdefghijk", "https://youtube.com/watch?v=abcdefghijk"),
+        ("abcdefghijk", "https://music.youtube.com/watch?v=abcdefghijk"),
+        ("abcdefghijk", "https://www.youtube.com/watch?v=abcdefghijk&list=PL123"),
+        ("zzzzzzzzzzz", "https://www.youtube.com/watch?v=abcdefghijk"),
+        ("abcdefghijk", "https://www.youtube.com.evil.example/watch?v=abcdefghijk"),
+        ("abcdefghijk", "https://user@www.youtube.com/watch?v=abcdefghijk"),
+        ("abcdefghijk", "https://www.youtube.com:443/watch?v=abcdefghijk"),
+        ("abcdefghijk", "https://www.youtube.com/shorts/abcdefghijk"),
     ],
 )
-def test_validate_ytmusic_source_rejects_unaccepted_links(video_id, url):
+def test_validate_youtube_source_rejects_unaccepted_links(video_id, url):
     with pytest.raises(MediaExtractionError):
-        validate_ytmusic_source(video_id, url)
+        validate_youtube_source(video_id, url)
+
+
+@pytest.mark.parametrize(
+    "diagnostic,expected",
+    [
+        ("WARNING: HTTP Error 429: Too Many Requests", "youtube_rate_limited"),
+        (
+            "ERROR: Sign in to confirm you’re not a bot; LOGIN_REQUIRED",
+            "youtube_verification_required",
+        ),
+        ("ERROR: Unsupported URL", None),
+        (None, None),
+    ],
+)
+def test_classifies_known_youtube_access_failures(diagnostic, expected):
+    result = _classify_yt_dlp_failure(diagnostic)
+    assert (result[0] if result else None) == expected
 
 
 def test_inspect_mp3_accepts_valid_output(tmp_path, monkeypatch):

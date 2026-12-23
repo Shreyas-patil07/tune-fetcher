@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 from typing import Any
@@ -65,6 +66,8 @@ def _normalize(raw: Any) -> dict[str, Any] | None:
     if not stream or not license_url:
         return None
     duration = raw.get("duration")
+    download_allowed = raw.get("audiodownload_allowed") is True
+    download_url = _url(raw.get("audiodownload")) if download_allowed else None
     return {
         "id": identifier,
         "title": title.strip(),
@@ -78,7 +81,8 @@ def _normalize(raw: Any) -> dict[str, Any] | None:
         "source_page_url": f"https://www.jamendo.com/track/{identifier}",
         "license": urlsplit(license_url).path.split("/")[2],
         "license_url": license_url,
-        "download_allowed": raw.get("audiodownload_allowed") is True,
+        "download_allowed": download_allowed,
+        "download_url": download_url,
         "rights_status": "catalog_claim_not_independently_verified",
     }
 
@@ -111,6 +115,7 @@ class JamendoAudioProvider:
                     "limit": limit,
                     "type": "single albumtrack",
                     "audioformat": "mp32",
+                    "audiodlformat": "mp32",
                 },
             )
             response.raise_for_status()
@@ -140,7 +145,8 @@ class JamendoAudioProvider:
         return {"results": results, "total": len(results)}
 
     async def smoke_test(self) -> None:
-        """Opt-in deployment diagnostic; no recording bytes are persisted or fetched."""
+        """Opt-in diagnostic; verify one permitted download without persisting bytes."""
+        download_tested = False
         for query in ("Alfaaz", "Love"):
             try:
                 payload = await self.search(query)
@@ -170,7 +176,43 @@ class JamendoAudioProvider:
                     stream_status,
                     stream_type,
                 )
+                if not download_tested:
+                    downloadable = next((item for item in items if item["download_url"]), None)
+                    if downloadable:
+                        download_tested = True
+                        await self._download_smoke(downloadable["download_url"])
             except (AudioProviderUnavailable, AudioProviderProtocolError) as exc:
                 logging.getLogger("uvicorn.error").warning(
                     "jamendo_smoke query=%s failed=%s", query, type(exc).__name__
                 )
+
+    async def _download_smoke(self, url: str) -> None:
+        log = logging.getLogger("uvicorn.error")
+        size = 0
+        maximum = 25 * 1024 * 1024
+        try:
+            async with asyncio.timeout(35):
+                async with self._http.stream("GET", url, follow_redirects=True) as response:
+                    response.raise_for_status()
+                    media_type = response.headers.get("content-type", "").split(";")[0]
+                    if media_type not in {"audio/mpeg", "audio/mp3", "application/octet-stream"}:
+                        log.warning("jamendo_download_smoke failed=unexpected_content_type")
+                        return
+                    async for chunk in response.aiter_bytes():
+                        size += len(chunk)
+                        if size > maximum:
+                            log.warning("jamendo_download_smoke failed=size_limit")
+                            return
+                    declared = response.headers.get("content-length")
+                    complete = size > 0 and (
+                        declared is None or (declared.isdigit() and int(declared) == size)
+                    )
+                    log.info(
+                        "jamendo_download_smoke status=%d bytes=%d type=%s complete=%s",
+                        response.status_code,
+                        size,
+                        media_type,
+                        complete,
+                    )
+        except (httpx.HTTPError, TimeoutError) as exc:
+            log.warning("jamendo_download_smoke failed=%s", type(exc).__name__)

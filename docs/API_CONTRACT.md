@@ -243,6 +243,8 @@ The existing `POST /v1/downloads` endpoint remains unchanged and still uses the 
 Authenticated streaming discovery endpoint, with the same `q` and `limit` constraints as
 Openverse. Returns `query`, `provider=jamendo`, `items`, `total` (number of accepted results)
 and `notice`. Each item contains `id`, `title`, `creator`, `duration_ms`, `provider`,
-`format`, `stream_url`, `source_page_url`, `license`, `license_url`, `download_allowed`
-and `rights_status`. Does not retrieve or cache recordings. 503 means Jamendo is not
+`format`, `stream_url`, `source_page_url`, `license`, `license_url`, `download_allowed`,
+`download_url` (nullable; direct MP3 URL only when explicitly permitted)
+and `rights_status`. Clients request the returned download URL directly. The search
+route does not retrieve or cache recordings. 503 means Jamendo is not
 configured; 502 means upstream error. No changes to existing routes.

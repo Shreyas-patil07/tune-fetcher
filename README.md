@@ -157,5 +157,6 @@ This is an early proof of concept, not a universal commercial-song downloader. O
 
 Jamendo streaming discovery is independently available at `GET /api/audio/jamendo/search?q=...`
 when `JAMENDO_CLIENT_ID` is set. It returns artist and licence metadata, a streaming URL and
-a track-level download-permission flag without storing audio. See the audio providers guide
+a track-level download-permission flag and direct MP3 download URL when allowed, without
+storing audio on the server. See the audio providers guide
 for constraints.

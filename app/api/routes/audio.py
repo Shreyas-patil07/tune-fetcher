@@ -71,7 +71,7 @@ async def search_audio(
     }
 
 
-@router.get("/jamendo/search", summary="Search Jamendo for streamable music")
+@router.get("/jamendo/search", summary="Search Jamendo for streamable and downloadable music")
 async def search_jamendo(
     request: Request,
     q: Annotated[str, Query(min_length=1, max_length=120)],
@@ -111,6 +111,6 @@ async def search_jamendo(
         "total": payload["total"],
         "notice": (
             "Stream directly from Jamendo. Credit artists and review each track's licence. "
-            "Download permission is a catalogue flag, not authorization for caching or reuse."
+            "Download only using the supplied download URL; respect the track licence."
         ),
     }

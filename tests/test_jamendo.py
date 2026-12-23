@@ -21,6 +21,7 @@ def track(**overrides):
         "audio": "https://prod-1.storage.jamendo.com/?trackid=123&format=mp32",
         "license_ccurl": "http://creativecommons.org/licenses/by-nc-nd/3.0/",
         "audiodownload_allowed": True,
+        "audiodownload": "https://prod-1.storage.jamendo.com/download/track/123/mp32/",
         **overrides,
     }
 
@@ -31,6 +32,7 @@ async def test_search_normalization_and_secret_not_logged(caplog):
         assert request.url.params["client_id"] == "private-client-id"
         assert request.url.params["namesearch"] == "Alfaaz"
         assert request.url.params["type"] == "single albumtrack"
+        assert request.url.params["audiodlformat"] == "mp32"
         return httpx.Response(
             200,
             json={
@@ -56,7 +58,9 @@ async def test_search_normalization_and_secret_not_logged(caplog):
     assert items[0]["license_url"] == "https://creativecommons.org/licenses/by-nc-nd/3.0/"
     assert [item["download_allowed"] for item in items] == [True, False, False]
     assert "private-client-id" not in caplog.text
-    assert "download_url" not in items[0]
+    assert items[0]["download_url"].endswith("/download/track/123/mp32/")
+    assert items[1]["download_url"] is None
+    assert items[2]["download_url"] is None
 
 
 @pytest.mark.asyncio
@@ -95,3 +99,42 @@ def test_jamendo_route(client, application):
     assert response.json()["items"] == []
     assert client.get("/api/audio/jamendo/search?q=%20", headers=AUTH).status_code == 400
     application.state.jamendo_provider = None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "download",
+    [
+        None,
+        "",
+        "http://prod-1.storage.jamendo.com/file",
+        "https://example.com/file",
+        "https://prod-1.storage.jamendo.com/?client_id=secret",
+    ],
+)
+async def test_download_url_fails_closed(download):
+    transport = httpx.MockTransport(
+        lambda _: httpx.Response(
+            200,
+            json={
+                "headers": {"status": "success"},
+                "results": [track(audiodownload=download)],
+            },
+        )
+    )
+    async with httpx.AsyncClient(transport=transport) as http:
+        result = await JamendoAudioProvider("test", http_client=http).search("Love")
+    assert result["results"][0]["download_url"] is None
+
+
+@pytest.mark.asyncio
+async def test_download_smoke_reads_permitted_file(caplog):
+    def respond(request):
+        assert request.method == "GET"
+        return httpx.Response(200, content=b"ID3example", headers={"content-type": "audio/mpeg"})
+
+    caplog.set_level(logging.INFO, logger="uvicorn.error")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+        provider = JamendoAudioProvider("test", http_client=http)
+        await provider._download_smoke(track()["audiodownload"])
+    assert "status=200 bytes=10 type=audio/mpeg complete=True" in caplog.text

@@ -237,3 +237,12 @@ The endpoint is server-to-server authenticated. It does not use `result_id`, You
 A result's `rights_status` is `catalog_claim_not_independently_verified`. Openverse aggregates third-party metadata and does not independently verify the rights status of indexed media. Review the original source page and applicable licence before using a result. This experimental catalogue will not contain every commercial recording.
 
 The existing `POST /v1/downloads` endpoint remains unchanged and still uses the legacy YouTube Music/yt-dlp flow. The new endpoint is not yet integrated with Sync In It.
+
+### GET /api/audio/jamendo/search
+
+Authenticated streaming discovery endpoint, with the same `q` and `limit` constraints as
+Openverse. Returns `query`, `provider=jamendo`, `items`, `total` (number of accepted results)
+and `notice`. Each item contains `id`, `title`, `creator`, `duration_ms`, `provider`,
+`format`, `stream_url`, `source_page_url`, `license`, `license_url`, `download_allowed`
+and `rights_status`. Does not retrieve or cache recordings. 503 means Jamendo is not
+configured; 502 means upstream error. No changes to existing routes.

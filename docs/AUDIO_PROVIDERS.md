@@ -35,3 +35,23 @@ The normalized response returns the direct media URL, source page, creator, dura
 
 - `OPENVERSE_API_TOKEN`: optional bearer access token (not the Openverse client secret).
 - `AUDIO_SEARCH_TIMEOUT_SECONDS`: upstream HTTP timeout (default 12).
+
+## Jamendo streaming discovery
+
+`GET /api/audio/jamendo/search?q=...&limit=10` independently queries Jamendo's official tracks API.
+It uses the same service bearer token and query limits as the Openverse endpoint.
+Set `JAMENDO_CLIENT_ID` as a private environment variable; when absent the route returns 503.
+
+The response includes `stream_url`, track ID, title, artist (`creator`), duration in milliseconds,
+source page, Creative Commons licence, and the artist's `download_allowed` flag.
+No download URL, audio artifact, queue job or offline storage is produced. The flag alone is
+not permission for every use. Credit artists, review individual licences and follow
+[Jamendo API terms](https://devportal.jamendo.com/api_terms_of_use), including restrictions
+on offline access and caching. Commercial usage requires separate review and clearance.
+
+Optional `JAMENDO_SMOKE_TEST=true` runs two fixed catalogue searches at application startup
+and checks the first result's stream response headers. It logs only counts, HTTP status and
+media type; default false. Disable after testing.
+
+Jamendo is an independent music catalogue, not a fallback for arbitrary commercial songs.
+The existing Openverse route and YouTube metadata/worker flow are unchanged.

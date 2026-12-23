@@ -154,3 +154,8 @@ A successful free-tier deployment proves the API and worker process start. It do
 An isolated Openverse-backed endpoint is available at `GET /api/audio/search?q=...`. It returns direct MP3 source URLs and licence/provenance metadata for a restricted set of Wikimedia Commons results. This is separate from the existing YouTube Music/Apple metadata resolver and does not replace the legacy `POST /v1/downloads` worker.
 
 This is an early proof of concept, not a universal commercial-song downloader. Openverse does not verify the licensing status of indexed works; callers must review the source page and licence. See [docs/AUDIO_PROVIDERS.md](docs/AUDIO_PROVIDERS.md).
+
+Jamendo streaming discovery is independently available at `GET /api/audio/jamendo/search?q=...`
+when `JAMENDO_CLIENT_ID` is set. It returns artist and licence metadata, a streaming URL and
+a track-level download-permission flag without storing audio. See the audio providers guide
+for constraints.

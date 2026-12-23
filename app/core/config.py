@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     music_search_country: str = "IN"
     music_search_timeout_seconds: PositiveInt = 12
     openverse_api_token: SecretStr | None = None
+    jamendo_client_id: SecretStr | None = None
+    jamendo_smoke_test: bool = False
     audio_search_timeout_seconds: PositiveInt = 12
 
     search_result_ttl_seconds: PositiveInt = 900

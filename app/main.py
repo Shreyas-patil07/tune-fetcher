@@ -1,7 +1,8 @@
+import asyncio
 import re
 import uuid
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from redis.asyncio import Redis
@@ -14,6 +15,7 @@ from app.api.routes.music import router as music_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.services.artifact_storage import create_artifact_storage
+from app.services.audio_providers.jamendo import JamendoAudioProvider
 from app.services.audio_providers.openverse import OpenverseAudioProvider
 from app.services.download_queue import RQDownloadQueue
 from app.services.metadata_resolver import MusicMetadataResolver
@@ -27,6 +29,7 @@ def create_app(
     redis_client=None,
     metadata_resolver=None,
     audio_provider=None,
+    jamendo_provider=None,
     download_queue=None,
     artifact_storage=None,
 ) -> FastAPI:
@@ -71,9 +74,26 @@ def create_app(
             )
             created_queue = True
 
+        if application.state.jamendo_provider is None and config.jamendo_client_id:
+            client_id = config.jamendo_client_id.get_secret_value().strip()
+            if client_id:
+                application.state.jamendo_provider = JamendoAudioProvider(
+                    client_id, timeout_seconds=config.audio_search_timeout_seconds
+                )
+        smoke_task = None
+        if config.jamendo_smoke_test and application.state.jamendo_provider is not None:
+            smoke_task = asyncio.create_task(application.state.jamendo_provider.smoke_test())
+
         try:
             yield
         finally:
+            if smoke_task is not None:
+                smoke_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await smoke_task
+            if jamendo_provider is None and application.state.jamendo_provider is not None:
+                await application.state.jamendo_provider.aclose()
+                application.state.jamendo_provider = None
             if created_queue and application.state.download_queue is not None:
                 application.state.download_queue.close()
             if created_client and redis_client is not None:
@@ -101,6 +121,7 @@ def create_app(
     application.state.download_queue = download_queue
     application.state.metadata_resolver = metadata_resolver
     application.state.owns_metadata_resolver = metadata_resolver is None
+    application.state.jamendo_provider = jamendo_provider
     application.state.audio_provider = audio_provider
     application.state.owns_audio_provider = audio_provider is None
     application.state.artifact_storage = artifact_storage or create_artifact_storage(config)

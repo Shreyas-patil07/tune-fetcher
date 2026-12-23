@@ -138,3 +138,17 @@ async def test_download_smoke_reads_permitted_file(caplog):
         provider = JamendoAudioProvider("test", http_client=http)
         await provider._download_smoke(track()["audiodownload"])
     assert "status=200 bytes=10 type=audio/mpeg complete=True" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_download_smoke_rejects_html(caplog):
+    transport = httpx.MockTransport(
+        lambda _: httpx.Response(
+            200, content=b"<html>error</html>", headers={"content-type": "text/html"}
+        )
+    )
+    caplog.set_level(logging.INFO, logger="uvicorn.error")
+    async with httpx.AsyncClient(transport=transport) as http:
+        provider = JamendoAudioProvider("test", http_client=http)
+        await provider._download_smoke(track()["audiodownload"])
+    assert "failed=not_mp3 type=text/html" in caplog.text

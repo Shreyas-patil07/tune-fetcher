@@ -192,13 +192,20 @@ class JamendoAudioProvider:
         maximum = 25 * 1024 * 1024
         try:
             async with asyncio.timeout(35):
-                async with self._http.stream("GET", url, follow_redirects=True) as response:
+                async with self._http.stream(
+                    "GET", url, follow_redirects=True, headers={"Accept-Encoding": "identity"}
+                ) as response:
                     response.raise_for_status()
                     media_type = response.headers.get("content-type", "").split(";")[0]
-                    if media_type not in {"audio/mpeg", "audio/mp3", "application/octet-stream"}:
-                        log.warning("jamendo_download_smoke failed=unexpected_content_type")
-                        return
-                    async for chunk in response.aiter_bytes():
+                    if not re.fullmatch(r"[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+", media_type):
+                        media_type = "unknown"
+                    async for chunk in response.aiter_bytes(chunk_size=64 * 1024):
+                        if size == 0 and not (
+                            chunk.startswith(b"ID3")
+                            or (len(chunk) >= 2 and chunk[0] == 0xFF and chunk[1] & 0xE0 == 0xE0)
+                        ):
+                            log.warning("jamendo_download_smoke failed=not_mp3 type=%s", media_type)
+                            return
                         size += len(chunk)
                         if size > maximum:
                             log.warning("jamendo_download_smoke failed=size_limit")
